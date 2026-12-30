@@ -5,6 +5,7 @@ export BLOOD_TOOLCHAIN=local
 compiler=${BLOOD:-$(scripts/compiler.sh "${VERSION:-0.0.26}")}
 root="$PWD/build"
 mkdir -p "$root"
+python3 -m blood_bridge.accelerate contracts/*.json --out blood_bridge --compile
 "$compiler" --version | tee "$root/compiler.txt"
 case $(uname -s) in
   Darwin) ext=dylib ;;

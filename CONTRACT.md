@@ -73,10 +73,42 @@ compiler or kernel change. A trapped Wasm instance must be replaced.
 
 ## Memory
 
-- Native code borrows aligned C-contiguous NumPy float64 data until return. Other real numeric vectors are converted. Never modify borrowed data concurrently. Each thread has separate scratch. Calling `dispose()` releases that thread's scratch. A prepared NumPy copy has an independent lifetime.
+- Native code borrows aligned C-contiguous NumPy float64 data until return. Other real numeric vectors are converted. Never modify borrowed data concurrently. The ctypes path retains per-thread scratch until `dispose()` or thread exit. The compiled path allocates temporary storage per call and returns owned results. A prepared NumPy copy has an independent lifetime.
 - Each JS factory instantiates a fresh module. Ordinary vectors copy into a shared work allocation. A prepared vector owns a separate Wasm allocation. Reuse it only with its creating instance. Release handles explicitly. The bridge retains live handles until release. Disposal is idempotent and invalidates old handles. The bridge can allocate new buffers after disposal.
 - Treat outputs as caller-owned. Wasm views are recreated after possible memory growth. No view into scratch is returned. Fall back or audit with care on large inputs. Passing a prepared Wasm vector to a reference copies its values back into a JS Float64Array.
 - Kernels must never retain pointers between calls. Reuse a prepared vector to keep inputs resident or expose a single combined kernel like `nq_report24`. The bridge does not infer which calculations can share work.
+
+## Optional Python array views
+
+`scripts/embed.py --views FILE` adds strict shortcuts for kernels that
+initialize every output element. Key the file by contract class and shortcut
+name. Each shortcut names an existing method and an output shape. For example,
+`{"Dense":{"scan":{"method":"scan","derive":{"width":"x.length"},"output":"flat.x"}}}`
+derives a u32 width from the input size and returns a flat array. Use `like.x`
+to preserve the shape or `scalar.x` for one value. The generator validates
+these declarations against the contract. The caller must check that the kernel
+writes the declared number of values for every permitted operation and shape.
+Use the ordinary generated methods when the signature does not apply.
+
+An embedded package can use `views._wrap(function)` to route positional
+defaults directly to the view of the same name. The original Python callable
+handles conversions, other keywords and any declined call. Use this only for
+module-level functions whose positional defaults exactly match their views.
+A scalar type selector may refer to a u32 argument fixed by `derive`.
+
+On a `like.x` view without kernel scratch, `"out": true` accepts an extra
+positional destination or a single `out=` keyword. The wrapper must provide
+the same behavior for declined calls. The compiled path accepts exact
+writable native C-contiguous float64 arrays of the expected shape and up to
+256 elements. It calls the kernel on separate stack storage and copies after
+checking success. Inputs can overlap the destination. Every output element
+must be initialized on success, just as for the allocating view.
+
+For a library selected through Python's `os.environ`, pass its key to
+`_array_views(..., environment=key)`. CPython POSIX builds check the shared
+bytes dictionary when available. Set and clear overrides through
+`os.environ` or `os.environb`. Direct libc changes do not update those
+mappings. Other environments retain the process environment lookup.
 
 ## Reference policy
 

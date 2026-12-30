@@ -102,9 +102,45 @@ Run `python3 scripts/embed.py stats build/_blood_bridge` to stage the
 runtime, license, contract, and one relocatable adapter. Python consumers
 can import `_blood_bridge.adapter` and JavaScript consumers can import
 `./_blood_bridge/adapter.mjs`. Include the entire directory and the matching
-kernel in your package. The NanuQuant and Blood Stats builds pin the source
-archive and regenerate this directory during packaging. Add `--also learning`
-to include the additional `learning` module alongside `adapter`.
+kernel in your package. Add `--also learning` for a second module.
+
+### Accelerate Python calls
+
+The Python build can compile adapters for the bundled contracts. Embedded
+packages can generate their own extension with the same code. Use the target
+CPython interpreter with NumPy, Python development headers and a C compiler.
+
+```sh
+python3 scripts/embed.py stats build/_blood_bridge --also learning --compile
+python3 scripts/embed.py ../blood-math/dense.json build/_bridge --module dense \
+  --views ../blood-math/array_views.json --js-out build/js --compile
+```
+
+Ship compiled extensions in wheels tagged for the matching Python ABI and
+platform. A package that ships just the Python adapter and native kernel
+uses ctypes. The JavaScript and Wasm path is independent of this extension.
+
+The bridge checks the generated header, symbols and any ABI probe before
+binding a matching contract. Plain aligned, contiguous, native-endian NumPy
+float64 vectors can pass through the compiled adapter without an input copy.
+Other inputs retain the Python conversions. Set `BLOOD_BRIDGE_DISABLE_FAST=1`
+before constructing a bridge or pass `accelerated=False` to use ctypes.
+The same strict, hybrid and audit policies apply to generated methods.
+
+Blood Math, Blood Stats and NanuQuant each carry a checksum-pinned source
+archive in `vendor/`. To update their copies together, run the following
+from a tested Bridge checkout, then rebuild each consumer.
+
+```sh
+python3 scripts/snapshot.py ../blood-math ../blood-stats ../nanuquant-blood
+```
+
+With the sibling projects built for the same Python, run
+`PYTHONPATH=. python3 benchmarks/consumers.py build/shared-1.json`.
+Repeat with a new output path and `--seed 2944 --reverse`. This compares
+compiled and ctypes calls to the same kernels and checks the returned bytes
+after every timed batch. Add `--before-nanuquant /path/to/old/dist` to measure
+public calls against an older NanuQuant adapter using the same library.
 
 For a caller that already has record labels, `bridge.packed("report24", x)`
 returns an owned Float64Array in contract field order. This shortcut is

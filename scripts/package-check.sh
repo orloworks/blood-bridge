@@ -22,7 +22,10 @@ from blood_bridge.adapters.nanuquant import NanuQuant
 from generated.dot import Dot
 ext=".dylib" if sys.platform=="darwin" else ".so"
 root=Path(os.environ["KERNELS"])
-assert Stats(root/("stats"+ext)).variance([1,2,3])==1
+import numpy as np
+stats=Stats(root/("stats"+ext))
+assert set(stats._fast)==set(stats._ops)
+assert stats.variance(np.array([1.,2.,3.]))==1
 assert len(NanuQuant(root/("nanuquant"+ext)).report24([.01,-.03,.04,-.01]))==24
 assert Dot(root/("dot"+ext)).product([1,2],[1,-1])==-1
 PY
@@ -40,7 +43,7 @@ JS
 cp "$root/tests/types.mts" .
 tsc --noEmit --strict --target es2022 --module nodenext types.mts generated/dot.d.mts
 echo "Installed wheel, npm tarball and newly generated consumer passed"
-python3 "$root/scripts/embed.py" dot _blood_bridge --also learning
+python3 "$root/scripts/embed.py" dot _blood_bridge --also learning --compile
 python3 - <<'PY'
 from _blood_bridge.adapter import Dot
 from _blood_bridge.learning import Learning
@@ -48,7 +51,9 @@ assert hasattr(Learning, "linear")
 import os,sys
 from pathlib import Path
 lib=Path(os.environ["KERNELS"])/("dot.dylib" if sys.platform=="darwin" else "dot.so")
-assert Dot(lib).product([2,3],[1,-1])==-1
+import numpy as np
+dot=Dot(lib)
+assert dot._fast and dot.product(np.array([2.,3.]),np.array([1.,-1.]))==-1
 PY
 node --input-type=module <<'JS'
 import {readFileSync} from 'node:fs';

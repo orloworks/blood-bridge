@@ -1,13 +1,17 @@
 """Native Blood slice calls. The header must be from the same trusted build."""
 
 import ctypes as ct
+from functools import partial, update_wrapper
+from importlib import import_module
+import os
+from types import SimpleNamespace
 from numbers import Real
 from pathlib import Path
 import re
 from threading import local
 import numpy as np
 
-from .contract import DIRECT, validate
+from .contract import DIRECT, fingerprint, validate
 from .policy import Unsupported, dispatch, settings
 
 
@@ -97,6 +101,41 @@ def _decode(kind, work, count):
     return result.reshape(-1, 2) if kind == "windows" else result
 
 
+def _failure(methods, name, status, reason=None):
+    if reason:
+        raise AbiError(f"{name}: {reason}")
+    op = methods[name]
+    if status == 0 and op.get("declines"):
+        raise Unsupported(f"{name}: kernel declined input")
+    if status in (-1, -2, -3):
+        raise ValueError(f"{name}: invalid length, range or domain (status {status})")
+    raise RuntimeError(f"{name}: unexpected status {status}")
+
+
+def _accelerator():
+    module = __package__ + "._accelerated"
+    try:
+        return import_module(module)
+    except ModuleNotFoundError as exc:
+        if exc.name != module:
+            raise
+        return None
+
+
+class _ArrayFunction(partial):
+    """Pickle a public module function by name, never its native handle."""
+
+    def __reduce__(self):
+        return self.__qualname__
+
+
+class _ArrayViews(SimpleNamespace):
+    def _wrap(self, function):
+        """Use a matching view for positional calls, preserving the Python API."""
+        view = getattr(self, function.__name__)
+        return update_wrapper(_ArrayFunction(self._dispatch, view, function), function)
+
+
 class NativeBridge:
     """Base class for generated bindings. A work array is retained per thread."""
 
@@ -105,6 +144,7 @@ class NativeBridge:
         library,
         *,
         header=None,
+        accelerated=None,
         mode="strict",
         references=None,
         rtol=1e-9,
@@ -144,6 +184,52 @@ class NativeBridge:
             )
             self._ops[key] = (op, kinds)
 
+        # Bind only after all symbols, signatures and the ABI probe pass.
+        self._fast = {}
+        if accelerated is None:
+            accelerated = os.environ.get("BLOOD_BRIDGE_DISABLE_FAST") != "1"
+        self._extension = _accelerator() if accelerated else None
+        if self._extension:
+            self._token = fingerprint(spec)
+            self._fast = self._extension.bind(
+                os.fsencode(path),
+                self._token,
+                False,
+                partial(_failure, spec["methods"]),
+                None,
+            )
+
+    def _array_views(self, on_error, *, environment=None):
+        """Bind opt-in strict array signatures generated with this contract."""
+        if not self._fast or self._mode != "strict":
+            return None
+        # CPython on POSIX stores os.environ and os.environb in the same
+        # bytes dictionary. Avoid a linear getenv scan on every array call.
+        data = getattr(os.environ, "_data", None)
+        guard = ()
+        if (
+            environment
+            and environment.isascii()
+            and type(data) is dict
+            and data is getattr(getattr(os, "environb", None), "_data", None)
+        ):
+            guard = (data,)
+        methods = self._extension.bind(
+            os.fsencode(self.library._name),
+            self._token,
+            True,
+            on_error,
+            environment,
+            *guard,
+        )
+        if methods:
+            return _ArrayViews(
+                __file__=self._extension.__file__,
+                _dispatch=self._extension.dispatch_array,
+                **methods,
+            )
+        return None
+
     @staticmethod
     def prepare(values):
         """Make an independent, contiguous snapshot. Plain aligned f64 inputs are borrowed."""
@@ -169,6 +255,13 @@ class NativeBridge:
         )
 
     def _invoke(self, name, values):
+        if self._fast:
+            result = self._fast[name](*values)
+            if result is not NotImplemented:
+                return result
+        return self._portable(name, values)
+
+    def _portable(self, name, values):
         op, kinds = self._ops[name]
         fn = getattr(self.library, op["symbol"])
         # Keep strong references to converted temporaries until the foreign call returns.
@@ -223,12 +316,6 @@ class NativeBridge:
             return {"status": status, "values": work[:count].copy()}
         if kind == "f64" or (kind == "nonnegative" and status >= 0):
             return status
-        if status == 0 and op.get("declines"):
-            raise Unsupported(f"{name}: kernel declined input")
-        if status in (-1, -2, -3):
-            raise ValueError(
-                f"{name}: invalid length, range or domain (status {status})"
-            )
         if status != 1 or kind in DIRECT:
-            raise RuntimeError(f"{name}: unexpected status {status}")
+            _failure(self._contract["methods"], name, status)
         return _decode(kind, work, count)

@@ -1,5 +1,7 @@
 """The v1 interface description is data, with no expressions or code snippets."""
 
+import hashlib
+import json
 import keyword
 import re
 
@@ -150,3 +152,7 @@ def validate(spec):
                 "Expected a vector and window width",
             )
     return spec
+
+
+def fingerprint(spec):
+    return hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()

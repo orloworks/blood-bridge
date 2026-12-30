@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=70"]
+requires = ["setuptools>=70", "numpy>=2.0,<3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -22,3 +22,6 @@ packages = ["blood_bridge", "blood_bridge.adapters"]
 
 [tool.ruff]
 extend-exclude = ["adapters", "build"]
+
+[tool.setuptools.package-data]
+blood_bridge = ["_runtime.c"]
