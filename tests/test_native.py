@@ -149,3 +149,38 @@ class NumpyExample(unittest.TestCase):
             var(s, x, mode="strict")
         matrix = np.vstack([x, x])
         np.testing.assert_array_equal(var(s, matrix, axis=1), np.var(matrix, axis=1))
+
+
+class BufferLayouts(unittest.TestCase):
+    def test_registry_and_batch(self):
+        nq = NanuQuant(library("nanuquant"))
+        x = np.array([0.1, -0.2, 0.02, 0.08])
+        pack = nq.metrics(x, 2, 0, dict(length=10, capacity=10))
+        self.assertEqual(pack["status"], 1)
+        self.assertEqual(pack["values"].shape, (10,))
+        np.testing.assert_allclose(
+            pack["values"][::5], x.reshape(2, -1).std(axis=1, ddof=1) * np.sqrt(252)
+        )
+        one = nq.compute(x, [], 6, 252, 0, 0, dict(length=1, capacity=11))
+        self.assertAlmostEqual(one["values"][0], np.prod(1 + x) - 1)
+        rows = nq.compute(
+            [0.0, 1.0, 3.0, 100.0], [], 135, 252, 0, 0, dict(row_width=1, capacity=11)
+        )
+        self.assertGreater(rows["status"], 0)
+        self.assertEqual(len(rows["values"]), rows["status"] - 1)
+        for layout in [
+            dict(length=3, capacity=2),
+            dict(row_width=0, capacity=1),
+            dict(length=1, capacity=-1),
+            dict(capacity=1),
+            dict(capacity=1, length=1, row_width=1),
+        ]:
+            with self.assertRaises(ValueError):
+                nq.metrics(x, 2, 0, layout)
+        with self.assertRaises(ValueError):
+            nq.metrics(x, 2**53, 0, dict(length=10, capacity=10))
+
+    def test_comparison_kernels(self):
+        s = Stats(library("stats"))
+        self.assertEqual(s.variance_two_pass([1, 2, 3]), 1)
+        np.testing.assert_allclose(s.tails_sort([1, 2, 3]), [1.1, 2.9])

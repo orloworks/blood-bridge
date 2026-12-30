@@ -5,7 +5,18 @@ from blood_bridge import NativeBridge
 class NanuQuant(NativeBridge):
     _contract = {'version': 1,
      'name': 'NanuQuant',
-     'methods': {'report24': {'symbol': 'nq_report24',
+     'methods': {'metrics': {'symbol': 'metrics',
+                             'args': [['x', 'vector'], ['width', 'u64'], ['mode', 'u32']],
+                             'result': 'buffer'},
+                 'compute': {'symbol': 'nq',
+                             'args': [['x', 'vector'],
+                                      ['y', 'vector'],
+                                      ['op', 'u32'],
+                                      ['periods', 'f64'],
+                                      ['param', 'f64'],
+                                      ['rate', 'f64']],
+                             'result': 'buffer'},
+                 'report24': {'symbol': 'nq_report24',
                               'args': [['returns', 'vector']],
                               'result': ['comp',
                                          'cagr',
@@ -33,6 +44,12 @@ class NanuQuant(NativeBridge):
                                          'kurtosis'],
                               'scratch': True,
                               'declines': True}}}
+
+    def metrics(self, x, width, mode, layout):
+        return self._call('metrics', (x, width, mode, layout,))
+
+    def compute(self, x, y, op, periods, param, rate, layout):
+        return self._call('compute', (x, y, op, periods, param, rate, layout,))
 
     def report24(self, returns):
         return self._call('report24', (returns,))

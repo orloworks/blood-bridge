@@ -2,6 +2,8 @@
 import type { WasmBridge, Options, Vector } from "@orloworks/blood-bridge";
 
 export interface NanuQuant extends WasmBridge {
+  metrics(x: Vector, width: number, mode: number, layout: { capacity: number } & ({ length: number; rowWidth?: never } | { rowWidth: number; length?: never })): { status: number; values: Float64Array };
+  compute(x: Vector, y: Vector, op: number, periods: number, param: number, rate: number, layout: { capacity: number } & ({ length: number; rowWidth?: never } | { rowWidth: number; length?: never })): { status: number; values: Float64Array };
   report24(returns: Vector): { comp: number; cagr: number; avg_return: number; avg_win: number; avg_loss: number; best: number; worst: number; win_rate: number; profit_factor: number; payoff_ratio: number; volatility: number; var: number; cvar: number; max_drawdown: number; sharpe: number; sortino: number; calmar: number; omega: number; gain_to_pain_ratio: number; tail_ratio: number; common_sense_ratio: number; kelly_criterion: number; skewness: number; kurtosis: number; };
 }
-export declare function createNanuQuant(module: WebAssembly.Module, options?: Options<NanuQuant>): NanuQuant;
+export declare function createNanuQuant(module: WebAssembly.Module | WebAssembly.Instance, options?: Options<NanuQuant>): NanuQuant;

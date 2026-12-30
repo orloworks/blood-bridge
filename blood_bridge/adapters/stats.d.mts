@@ -2,6 +2,8 @@
 import type { WasmBridge, Options, Vector } from "@orloworks/blood-bridge";
 
 export interface Stats extends WasmBridge {
+  varianceTwoPass(x: Vector): number;
+  tailsSort(x: Vector): Float64Array;
   variance(x: Vector): number;
   describe(x: Vector): { sum: number; mean: number; min: number; max: number; variance: number; std: number; };
   pair(x: Vector, y: Vector): Float64Array;
@@ -11,4 +13,4 @@ export interface Stats extends WasmBridge {
   normalPpf(p: Vector): Float64Array;
   normalCdf(z: number): number;
 }
-export declare function createStats(module: WebAssembly.Module, options?: Options<Stats>): Stats;
+export declare function createStats(module: WebAssembly.Module | WebAssembly.Instance, options?: Options<Stats>): Stats;

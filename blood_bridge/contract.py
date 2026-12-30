@@ -6,7 +6,7 @@ import re
 DIRECT = ("f64", "nonnegative")
 RESERVED = set(
     """
-self prepare dispose constructor prototype then arguments eval class delete do
+self library packed prepare dispose constructor prototype then arguments eval class delete do
 else export extends false finally for function if import in instanceof new
 null return super switch this throw true try typeof var void while with yield
 let static await enum implements interface package private protected public
@@ -106,7 +106,7 @@ def validate(spec):
             key, kind = arg
             identifier(key)
             require(
-                key not in seen and kind in ("vector", "u32", "f64"),
+                key not in seen and kind in ("vector", "u32", "u64", "f64"),
                 f"Invalid parameter {arg}",
             )
             seen.add(key)
@@ -123,11 +123,18 @@ def validate(spec):
         else:
             require(
                 (type(result) is int and 1 <= result < 2**28)
-                or result in (*DIRECT, "scalar", "length", "windows"),
+                or result in (*DIRECT, "scalar", "length", "windows", "buffer"),
                 "Invalid result",
             )
         for flag in ("scratch", "declines"):
             require(type(op.get(flag, False)) is bool, f"Invalid flag {flag}")
+        if result == "buffer":
+            require(
+                "layout" not in seen
+                and not op.get("scratch")
+                and not op.get("declines"),
+                "Buffered calls reserve layout and supply their own status and capacity",
+            )
         if result in DIRECT:
             require(
                 not op.get("scratch") and not op.get("declines"),

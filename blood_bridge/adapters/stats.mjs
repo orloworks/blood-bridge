@@ -9,6 +9,27 @@ const contract = {
     1
   ],
   "methods": {
+    "varianceTwoPass": {
+      "symbol": "variance_two_pass",
+      "args": [
+        [
+          "x",
+          "vector"
+        ]
+      ],
+      "result": "nonnegative"
+    },
+    "tailsSort": {
+      "symbol": "tails_sort",
+      "args": [
+        [
+          "x",
+          "vector"
+        ]
+      ],
+      "result": 2,
+      "scratch": true
+    },
     "variance": {
       "symbol": "variance_fast",
       "args": [

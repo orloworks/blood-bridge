@@ -5,6 +5,54 @@ const contract = {
   "version": 1,
   "name": "NanuQuant",
   "methods": {
+    "metrics": {
+      "symbol": "metrics",
+      "args": [
+        [
+          "x",
+          "vector"
+        ],
+        [
+          "width",
+          "u64"
+        ],
+        [
+          "mode",
+          "u32"
+        ]
+      ],
+      "result": "buffer"
+    },
+    "compute": {
+      "symbol": "nq",
+      "args": [
+        [
+          "x",
+          "vector"
+        ],
+        [
+          "y",
+          "vector"
+        ],
+        [
+          "op",
+          "u32"
+        ],
+        [
+          "periods",
+          "f64"
+        ],
+        [
+          "param",
+          "f64"
+        ],
+        [
+          "rate",
+          "f64"
+        ]
+      ],
+      "result": "buffer"
+    },
     "report24": {
       "symbol": "nq_report24",
       "args": [

@@ -11,6 +11,7 @@ export type Input = readonly number[] | Float64Array;
 export type Vector = Input | Prepared;
 export interface WasmBridge {
   prepare(values: Input): Prepared;
+  packed(name: string, ...args: (Vector | number)[]): Float64Array;
   dispose(): void;
 }
 export interface Policy {

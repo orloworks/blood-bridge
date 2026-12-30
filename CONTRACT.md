@@ -90,3 +90,29 @@ Each finite value must satisfy
 Use a library-specific adapter for null policy, matching exceptions or
 domain-specific tolerances. The [variance example](examples/numpy_variance.py)
 illustrates the division of responsibilities.
+
+## Registry and batch kernels
+
+The optional `u64` input represents a nonnegative width or count up to
+2^53 − 1. JS converts it to a Wasm i64. Wider identifiers and random
+seeds need a dedicated integer interface.
+
+A `buffer` result adds one host-only `layout` argument to the generated
+method. The kernel receives an output pointer and its capacity in doubles.
+Specify a positive `capacity` and exactly one of the following.
+
+- `length` selects a fixed prefix of the output. Success requires status 1.
+- `row_width` in Python or `rowWidth` in JS selects variable rows. A positive
+  status encodes the number of complete rows plus one.
+
+The returned record contains the integer `status` and an owned `values` vector.
+Nonpositive statuses return no values. The consuming library translates
+these codes into its own domain errors. Oversized counts and native traps
+fail before any output is exposed. Only the host reads the declared prefix.
+The caller must know the kernel's sizing rules. An output buffer is not a
+substitute for validating dimensions in the kernel.
+
+An existing, trusted, already initialized WebAssembly.Instance can be passed
+to a factory when another adapter owns constructors and auxiliary exports.
+The owner must coordinate the instance's lifetime. Module inputs retain
+the default fresh-instance behavior.

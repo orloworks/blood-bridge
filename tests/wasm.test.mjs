@@ -151,3 +151,51 @@ test("NanuQuant falls back only on status zero and snapshots prepared data for t
   hybrid.dispose();
   strict.dispose();
 });
+
+test("Explicit layout, shared instance and comparison kernels", () => {
+  const instance = new WebAssembly.Instance(nq);
+  instance.exports.__wasm_call_ctors();
+  const n = createNanuQuant(instance);
+  const x = n.prepare([0.1, -0.2, 0.02, 0.08]);
+  const result = n.metrics(x, 2, 0, { capacity: 10, length: 10 });
+  assert.equal(result.status, 1);
+  assert.equal(result.values.length, 10);
+  const rows = n.compute([0, 1, 3, 100], [], 135, 252, 0, 0, {
+    capacity: 11,
+    rowWidth: 1,
+  });
+  assert.ok(rows.status > 0);
+  assert.equal(rows.values.length, rows.status - 1);
+  assert.throws(
+    () => n.metrics(x, 2 ** 53, 0, { capacity: 10, length: 10 }),
+    RangeError,
+  );
+  for (const layout of [
+    { length: 3, capacity: 2 },
+    { rowWidth: 0, capacity: 1 },
+    { length: 1, capacity: -1 },
+    { capacity: 1 },
+    { capacity: 1, length: 1, rowWidth: 1 },
+  ])
+    assert.throws(() => n.metrics(x, 2, 0, layout), RangeError);
+  n.dispose();
+  const s = createStats(stats);
+  assert.equal(s.varianceTwoPass([1, 2, 3]), 1);
+  assert.deepEqual(s.tailsSort([1, 2, 3]), s.tails([1, 2, 3]));
+  s.dispose();
+});
+
+test("Packed records use the same field order and cannot skip an audit", () => {
+  const x = [0.01, -0.02, 0.04, 0.01];
+  const api = createNanuQuant(nq);
+  assert.deepEqual(
+    Array.from(api.packed("report24", x)),
+    Object.values(api.report24(x)),
+  );
+  assert.throws(() => api.packed("compute", x), TypeError);
+  assert.throws(
+    () => createNanuQuant(nq, { mode: "audit" }).packed("report24", x),
+    TypeError,
+  );
+  api.dispose();
+});

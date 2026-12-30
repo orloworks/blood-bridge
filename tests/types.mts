@@ -33,3 +33,8 @@ report.someMetric;
 createStats(mod, { references: { variance: () => "0" } });
 p.dispose();
 s.dispose();
+const kernel = createNanuQuant(mod);
+const packed: Float64Array = kernel.metrics([1,2],2,0,{capacity:5,length:5}).values;
+const status: number = kernel.compute([1,2],[],135,252,0,0,{capacity:10,rowWidth:1}).status;
+// @ts-expect-error Width and length are mutually exclusive
+kernel.metrics([1],1,0,{capacity:5,rowWidth:1,length:5});

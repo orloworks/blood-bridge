@@ -6,7 +6,14 @@ class Stats(NativeBridge):
     _contract = {'version': 1,
      'name': 'Stats',
      'abi': ['bs_abi_version', 1],
-     'methods': {'variance': {'symbol': 'variance_fast',
+     'methods': {'variance_two_pass': {'symbol': 'variance_two_pass',
+                                       'args': [['x', 'vector']],
+                                       'result': 'nonnegative'},
+                 'tails_sort': {'symbol': 'tails_sort',
+                                'args': [['x', 'vector']],
+                                'result': 2,
+                                'scratch': True},
+                 'variance': {'symbol': 'variance_fast',
                               'args': [['x', 'vector']],
                               'result': 'nonnegative'},
                  'describe': {'symbol': 'bs_describe',
@@ -32,6 +39,12 @@ class Stats(NativeBridge):
                  'normal_cdf': {'symbol': 'bs_normal_cdf',
                                 'args': [['z', 'f64']],
                                 'result': 'f64'}}}
+
+    def variance_two_pass(self, x):
+        return self._call('variance_two_pass', (x,))
+
+    def tails_sort(self, x):
+        return self._call('tails_sort', (x,))
 
     def variance(self, x):
         return self._call('variance', (x,))

@@ -3,6 +3,8 @@
   "name": "Stats",
   "abi": ["bs_abi_version", 1],
   "methods": {
+    "variance_two_pass": {"symbol": "variance_two_pass", "args": [["x", "vector"]], "result": "nonnegative"},
+    "tails_sort": {"symbol": "tails_sort", "args": [["x", "vector"]], "result": 2, "scratch": true},
     "variance": {"symbol": "variance_fast", "args": [["x", "vector"]], "result": "nonnegative"},
     "describe": {"symbol": "bs_describe", "args": [["x", "vector"]], "result": ["sum", "mean", "min", "max", "variance", "std"]},
     "pair": {"symbol": "bs_pair", "args": [["x", "vector"], ["y", "vector"]], "result": 2},

@@ -17,6 +17,8 @@ def unique(items):
 
 
 def returns(result):
+    if result == "buffer":
+        return "{ status: number; values: Float64Array }"
     if isinstance(result, list):
         return "{ " + " ".join(f"{field}: number;" for field in result) + " }"
     if result in ("scalar", "f64", "nonnegative"):
@@ -47,6 +49,8 @@ def generate(spec):
     used_vector = False
     for method, op in spec["methods"].items():
         args = ", ".join(a for a, _ in op["args"])
+        if op["result"] == "buffer":
+            args += ", layout"
         py.extend(
             [
                 "",
@@ -59,6 +63,8 @@ def generate(spec):
             f"{a}: {'Vector' if kind == 'vector' else 'number'}"
             for a, kind in op["args"]
         )
+        if op["result"] == "buffer":
+            fields += ", layout: { capacity: number } & ({ length: number; rowWidth?: never } | { rowWidth: number; length?: never })"
         used_vector |= any(kind == "vector" for _, kind in op["args"])
         types.append(f"  {camel(method)}({fields}): {returns(op['result'])};")
     if not used_vector:
@@ -76,7 +82,7 @@ def generate(spec):
     types.extend(
         [
             "}",
-            f"export declare function create{name}(module: WebAssembly.Module, options?: Options<{name}>): {name};",
+            f"export declare function create{name}(module: WebAssembly.Module | WebAssembly.Instance, options?: Options<{name}>): {name};",
         ]
     )
     return {

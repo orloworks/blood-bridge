@@ -18,6 +18,7 @@ class AbiError(RuntimeError):
 _TYPES = {
     "vector": (("const double *", ct.c_void_p), ("size_t", ct.c_size_t)),
     "f64": (("double", ct.c_double),),
+    "u64": (("uint64_t", ct.c_uint64),),
     "u32": (("uint32_t", ct.c_uint32),),
     "output": (("double *", ct.c_void_p), ("size_t", ct.c_size_t)),
 }
@@ -52,6 +53,20 @@ def _vector(x):
     return np.require(a, dtype=np.float64, requirements=["C", "A"])
 
 
+def _buffer(layout):
+    if not isinstance(layout, dict) or set(layout) not in (
+        {"capacity", "length"},
+        {"capacity", "row_width"},
+    ):
+        raise ValueError("Expected capacity and either length or row_width")
+    if any(type(i) is not int or not 0 <= i < 2**28 for i in layout.values()):
+        raise ValueError("Invalid buffer dimension")
+    size = layout["capacity"]
+    if not size or layout.get("length", 0) > size or layout.get("row_width") == 0:
+        raise ValueError("Invalid output layout")
+    return layout.get("length"), size, layout.get("row_width")
+
+
 def _layout(op, args):
     kind = op["result"]
     if kind in DIRECT:
@@ -77,7 +92,7 @@ def _decode(kind, work, count):
     if kind == "scalar":
         return float(work[0])
     if isinstance(kind, list):
-        return dict(zip(kind, work[:count].tolist(), strict=True))
+        return dict(zip(kind, work[:count].tolist()))
     result = work[:count].copy()
     return result.reshape(-1, 2) if kind == "windows" else result
 
@@ -109,7 +124,7 @@ class NativeBridge:
         source = (
             Path(header) if header is not None else path.with_suffix(".h")
         ).read_text()
-        lib = ct.CDLL(str(path))
+        lib = self.library = ct.CDLL(str(path))
         self._trap = _bind(lib, source, "blood_last_trap_code", [])
         if "abi" in spec:
             symbol, version = spec["abi"]
@@ -120,14 +135,14 @@ class NativeBridge:
         for key, op in spec["methods"].items():
             kinds = [kind for _, kind in op["args"]]
             direct = op["result"] in DIRECT
-            fn = _bind(
+            _bind(
                 lib,
                 source,
                 op["symbol"],
                 kinds if direct else [*kinds, "output"],
                 direct,
             )
-            self._ops[key] = (op, kinds, fn)
+            self._ops[key] = (op, kinds)
 
     @staticmethod
     def prepare(values):
@@ -154,7 +169,8 @@ class NativeBridge:
         )
 
     def _invoke(self, name, values):
-        op, kinds, fn = self._ops[name]
+        op, kinds = self._ops[name]
+        fn = getattr(self.library, op["symbol"])
         # Keep strong references to converted temporaries until the foreign call returns.
         args = list(values)
         raw = []
@@ -163,13 +179,15 @@ class NativeBridge:
             if kind == "vector":
                 a = args[i] = _vector(x)
                 raw.extend((a.ctypes.data, a.size))
-            elif kind == "u32":
+            elif kind in ("u32", "u64"):
                 if (
                     not isinstance(x, (int, np.integer))
                     or isinstance(x, bool)
-                    or not 0 <= x < 2**32
+                    or not 0 <= int(x) < (2**32 if kind == "u32" else 2**53)
                 ):
-                    raise ValueError("Expected an unsigned 32-bit integer")
+                    raise ValueError(
+                        f"Expected a nonnegative, exactly representable {kind}"
+                    )
                 args[i] = int(x)
                 raw.append(args[i])
             else:
@@ -179,15 +197,30 @@ class NativeBridge:
 
         kind = op["result"]
         if kind not in DIRECT:
-            count, size = _layout(op, args)
+            if kind == "buffer":
+                count, size, stride = _buffer(args[-1])
+            else:
+                count, size = _layout(op, args)
             work = getattr(self._buffers, "work", None)
             if work is None or work.size < size:
                 work = self._buffers.work = np.empty(max(1, size), dtype=np.float64)
+            if kind == "buffer":
+                work[: size if count is None else count].fill(0)
             raw.extend((work.ctypes.data, size))
         status = fn(*raw)
         trap = self._trap()
         if trap:
             raise RuntimeError(f"{name}: Blood trap {trap}")
+        if kind == "buffer":
+            if status <= 0:
+                count = 0
+            elif count is None:
+                count = (status - 1) * stride
+            elif status != 1:
+                raise AbiError(f"{name}: expected a single fixed-length result")
+            if count > size:
+                raise AbiError(f"{name}: output exceeds declared capacity")
+            return {"status": status, "values": work[:count].copy()}
         if kind == "f64" or (kind == "nonnegative" and status >= 0):
             return status
         if status == 0 and op.get("declines"):

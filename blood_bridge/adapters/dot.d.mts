@@ -4,4 +4,4 @@ import type { WasmBridge, Options, Vector } from "@orloworks/blood-bridge";
 export interface Dot extends WasmBridge {
   product(x: Vector, y: Vector): number;
 }
-export declare function createDot(module: WebAssembly.Module, options?: Options<Dot>): Dot;
+export declare function createDot(module: WebAssembly.Module | WebAssembly.Instance, options?: Options<Dot>): Dot;

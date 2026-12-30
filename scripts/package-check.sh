@@ -40,3 +40,22 @@ JS
 cp "$root/tests/types.mts" .
 tsc --noEmit --strict --target es2022 --module nodenext types.mts generated/dot.d.mts
 echo "Installed wheel, npm tarball and newly generated consumer passed"
+python3 "$root/scripts/embed.py" dot _blood_bridge --also learning
+python3 - <<'PY'
+from _blood_bridge.adapter import Dot
+from _blood_bridge.learning import Learning
+assert hasattr(Learning, "linear")
+import os,sys
+from pathlib import Path
+lib=Path(os.environ["KERNELS"])/("dot.dylib" if sys.platform=="darwin" else "dot.so")
+assert Dot(lib).product([2,3],[1,-1])==-1
+PY
+node --input-type=module <<'JS'
+import {readFileSync} from 'node:fs';
+import {strict as assert} from 'node:assert';
+import {createDot} from './_blood_bridge/adapter.mjs';
+import {createLearning} from './_blood_bridge/learning.mjs';
+assert.equal(typeof createLearning, 'function');
+const dot=createDot(new WebAssembly.Module(readFileSync(process.env.KERNELS+'/dot.wasm')));
+assert.equal(dot.product([2,3],[1,-1]),-1);
+JS

@@ -14,8 +14,9 @@ contain adapters, not compiled kernels. Build the binaries from trusted sources.
 | Integration | What runs |
 | --- | --- |
 | [Dot product](examples/dot/lib.blood) | A complete small Blood package with a signed result and an explicit fallback |
-| [Blood Stats](contracts/stats.json) | Eight methods including quantiles, rolling windows and normal probabilities |
-| [NanuQuant](contracts/nanuquant.json) | One call returning a named record of 24 default daily metrics |
+| [Blood Stats](contracts/stats.json) | Ten methods including quantiles, rolling windows and normal probabilities |
+| [Learning](contracts/learning.json) | Dense transforms, row normalization, linear prediction and regression scores |
+| [NanuQuant](contracts/nanuquant.json) | Batch metrics, the operation registry and a fused report with 24 daily metrics |
 
 [Inspect all 24 results](evidence/) from the native and Wasm adapters on
 up to 10 million synthetic returns, alongside NumPy and SciPy.
@@ -94,6 +95,23 @@ install the Python project with `python -m pip install /path/to/blood-bridge`
 or the JS package with `npm install /path/to/blood-bridge`. Neither requires a
 registry release. Build your kernel as a Blood cdylib for the host with
 `--emit-header` and for `wasm32-unknown-unknown`, as in [build.sh](scripts/build.sh).
+
+### Package an offline adapter
+
+Run `python3 scripts/embed.py stats build/_blood_bridge` to stage the
+runtime, license, contract, and one relocatable adapter. Python consumers
+can import `_blood_bridge.adapter` and JavaScript consumers can import
+`./_blood_bridge/adapter.mjs`. Include the entire directory and the matching
+kernel in your package. The NanuQuant and Blood Stats builds pin the source
+archive and regenerate this directory during packaging. Add `--also learning`
+to include the additional `learning` module alongside `adapter`.
+
+For a caller that already has record labels, `bridge.packed("report24", x)`
+returns an owned Float64Array in contract field order. This shortcut is
+available only in strict mode. An existing, initialized Wasm instance can
+be attached without rerunning its constructors. Python exposes the same
+checked function signatures on `bridge.library` for specialized callers.
+Those direct calls own status and trap handling and bypass reference dispatch.
 
 ## Decide when Blood runs
 
