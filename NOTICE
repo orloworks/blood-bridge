@@ -1,0 +1,11 @@
+The compiler download helper and Stats interface follow orloworks/blood-stats
+at e113df29843a9e4b70e14839df7603bd235ad82c (MIT, Copyright 2026 Orloworks).
+The NanuQuant method declares the field order used by orloworks/nanuquant-blood
+at 70586b5467a0f0887749b3395a48aaf207bc7918. The reference calculation used
+during integration tests comes from orloworks/blood-analytics-benchmarks at
+773e054639644513d5c1fbee93bc3fb61259e956 (MIT, Copyright 2026 Orloworks).
+
+The test build downloads pinned sources and checks their hashes. External
+kernels, compiler binaries and numerical references are excluded from the
+distribution. Consult the source projects' licenses before redistributing
+any binaries you build with them.

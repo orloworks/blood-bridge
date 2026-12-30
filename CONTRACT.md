@@ -1,0 +1,92 @@
+# Binding contract v1
+
+A contract describes synchronous numeric exports for one trusted Blood
+library. The generator accepts JSON data without embedded code or formulas.
+The file stem becomes the module name. Use a lowercase Python identifier.
+A minimal example is [dot.json](contracts/dot.json).
+
+```json
+{
+  "version": 1,
+  "name": "Dot",
+  "abi": ["dot_abi", 1],
+  "methods": {
+    "product": {
+      "symbol": "dot_product",
+      "args": [["x", "vector"], ["y", "vector"]],
+      "result": "scalar",
+      "declines": true
+    }
+  }
+}
+```
+
+The generated Python class is `Dot`. The JS factory is `createDot`. Method
+names use snake_case in JSON and Python, and camelCase in JavaScript. Keys of
+returned records keep their original spelling. The optional `abi` pair names
+a zero-argument i32 export and the expected version. Use a probe for new
+libraries. The NanuQuant integration predates this convention.
+
+## Parameters
+
+Arguments are ordered pairs of name and type. A `vector` expands to an
+immutable slice of f64 values, a pointer followed by an element count.
+Native lengths use size_t. Wasm32 lengths and pointers use i32. A `u32` is
+a checked unsigned integer. A `f64` is a scalar double. Slices are one
+dimensional. Unsupported layouts belong in the host adapter.
+
+| Result | Blood return | Trailing mutable f64 slice |
+| --- | --- | --- |
+| `"f64"` | f64, including negative values | None |
+| `"nonnegative"` | f64, negative values encode errors | None |
+| `"scalar"` | i32 status | One value |
+| Positive integer k | i32 status | k values |
+| Array of unique field names | i32 status | One value per field in declaration order |
+| `"length"` | i32 status | One value per element of the first vector |
+| `"windows"` | i32 status | Two values per full window, width from 2 to n |
+
+For `windows`, pass exactly one vector and a u32 width. Python returns an
+array of shape (n − width + 1, 2). JS returns an interleaved Float64Array.
+For `scratch: true`, the kernel receives the larger of the result size and
+the first vector's length. It writes valid results at the start. The host
+copies only that prefix. The slice's logical length is exact even if the
+retained allocation is larger.
+
+## Return codes
+
+A buffered kernel must initialize every output slot it promises before
+returning 1. With `declines: true`, zero means the kernel explicitly declines
+the input, as in NanuQuant's default daily report. Otherwise zero is an error.
+The error codes −1, −2 and −3 are reserved for size, range and domain errors.
+Other unexpected status codes fail the call. A direct `nonnegative` result
+can use the same three negative codes. A valid negative result belongs in
+`f64` or a buffered output.
+
+The native loader checks C declarations against the expected signature
+before binding each function and checks the Blood trap record after calls.
+The header must be generated with the binary. It cannot establish the
+identity of an arbitrary shared library. Wasm requires an import-free
+module, exported memory, constructors, allocator and deallocator. The
+loader checks method arities and any declared version probe. Arity alone
+cannot verify parameter types. Rebuild and run conformance tests on every
+compiler or kernel change. A trapped Wasm instance must be replaced.
+
+## Memory
+
+- Native code borrows aligned C-contiguous NumPy float64 data until return. Other real numeric vectors are converted. Never modify borrowed data concurrently. Each thread has separate scratch. Calling `dispose()` releases that thread's scratch. A prepared NumPy copy has an independent lifetime.
+- Each JS factory instantiates a fresh module. Ordinary vectors copy into a shared work allocation. A prepared vector owns a separate Wasm allocation. Reuse it only with its creating instance. Release handles explicitly. The bridge retains live handles until release. Disposal is idempotent and invalidates old handles. The bridge can allocate new buffers after disposal.
+- Treat outputs as caller-owned. Wasm views are recreated after possible memory growth. No view into scratch is returned. Fall back or audit with care on large inputs. Passing a prepared Wasm vector to a reference copies its values back into a JS Float64Array.
+- Kernels must never retain pointers between calls. Reuse a prepared vector to keep inputs resident or expose a single combined kernel like `nq_report24`. The bridge does not infer which calculations can share work.
+
+## Reference policy
+
+The exported `dispatch(kernel, reference, ...)` helper accepts synchronous
+zero-argument callables. The kernel may throw `Unsupported` for a known
+eligibility rule. In hybrid mode that is the only exception that selects
+the reference. Reference errors propagate. In audit mode a missing reference
+or refusal fails the call. The first mismatch reports its field or index.
+Each finite value must satisfy
+`abs(actual - reference) <= atol + rtol * abs(reference)`.
+Use a library-specific adapter for null policy, matching exceptions or
+domain-specific tolerances. The [variance example](examples/numpy_variance.py)
+illustrates the division of responsibilities.

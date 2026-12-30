@@ -1,0 +1,24 @@
+namespace dot
+
+@export("dot_abi")
+pub fn abi() -> i32 { 1 }
+
+// Illustrate a signed scalar in a one-element output slice.
+// A zero status explicitly delegates empty vectors to the host.
+@export("dot_product")
+pub fn product(x: [f64], y: [f64], mut out: [f64]) -> i32 {
+    if x.len() != y.len() || out.len() != 1 { return -1 }
+    if x.len() == 0 { return 0 }
+    let total: f64 = 0.0
+    for i in 0..x.len() {
+        total += x[i] * y[i]
+    }
+    out[0] = total
+    1
+}
+
+test "negative result is data" {
+    let out: [f64; 1] = [0.0]
+    assert product([2.0, 3.0], [1.0, -1.0], mut out) == 1
+    assert out[0] == -1.0
+}

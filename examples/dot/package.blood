@@ -1,0 +1,5 @@
+Package {
+    name: "dot"
+    caps: []
+    ffi: Ffi { symbols: ["dot_*"] }
+}

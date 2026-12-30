@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blood-bridge"
+version = "0.1.0a1"
+description = "Generate native Python and WebAssembly JavaScript bindings for Blood numerical kernels"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=2.0"]
+license = {file = "LICENSE"}
+
+[project.scripts]
+blood-bridge = "blood_bridge.__main__:main"
+
+[project.urls]
+Source = "https://github.com/orloworks/blood-bridge"
+
+[tool.setuptools]
+packages = ["blood_bridge", "blood_bridge.adapters"]
+
+[tool.ruff]
+extend-exclude = ["adapters", "build"]

@@ -1,0 +1,31 @@
+{
+  "name": "@orloworks/blood-bridge",
+  "version": "0.1.0-alpha.1",
+  "description": "Typed, reusable WebAssembly bindings for Blood numerical kernels",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:orloworks/blood-bridge",
+  "exports": {
+    ".": {
+      "types": "./js/index.d.mts",
+      "import": "./js/index.mjs"
+    },
+    "./*": {
+      "types": "./blood_bridge/adapters/*.d.mts",
+      "import": "./blood_bridge/adapters/*.mjs"
+    }
+  },
+  "files": [
+    "js",
+    "blood_bridge/adapters/*.mjs",
+    "blood_bridge/adapters/*.d.mts",
+    "contracts",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "bash scripts/check.sh"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

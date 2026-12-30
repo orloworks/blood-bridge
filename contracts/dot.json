@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "Dot",
+  "abi": ["dot_abi", 1],
+  "methods": {
+    "product": {"symbol": "dot_product", "args": [["x", "vector"], ["y", "vector"]], "result": "scalar", "declines": true}
+  }
+}

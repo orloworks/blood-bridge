@@ -1,0 +1,11 @@
+/.local/
+/.toolchains/
+/build/
+/dist/
+/node_modules/
+/.venv/
+*.egg-info/
+__pycache__/
+.ruff_cache/
+*.py[cod]
+.DS_Store
