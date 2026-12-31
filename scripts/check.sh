@@ -9,6 +9,7 @@ python3 -m blood_bridge contracts/*.json --out blood_bridge/adapters --check
 scripts/build.sh
 if [[ ${VERSION:-0.0.26} == 0.0.26 ]]; then
   scripts/build.sh bml
+  python3 -m blood_bridge discover build/bml-src --package bridge_bml --name BML --offline --out contracts/bml.json --check
   python3 tests/bml.py
 fi
 python3 -m unittest discover -s tests -v

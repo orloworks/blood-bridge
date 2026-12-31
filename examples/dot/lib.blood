@@ -5,6 +5,7 @@ pub fn abi() -> i32 { 1 }
 
 // Illustrate a signed scalar in a one-element output slice.
 // A zero status explicitly delegates empty vectors to the host.
+/// @bridge {"result": "scalar", "declines": true}
 @export("dot_product")
 pub fn product(x: [f64], y: [f64], mut out: [f64]) -> i32 {
     if x.len() != y.len() || out.len() != 1 { return -1 }
@@ -24,6 +25,7 @@ test "negative result is data" {
 }
 
 // The mask fixture uses its own contract so older dot libraries still work.
+/// @bridge skip
 @export("dot_positive")
 pub fn positive(x: [f64], mut out: [u8]) -> i32 {
     if x.len() != out.len() { return -1 }

@@ -17,6 +17,13 @@ break case catch const continue debugger default of
 )
 
 
+def unique(items):
+    obj = dict(items)
+    if len(obj) != len(items):
+        raise ValueError("Duplicate JSON key")
+    return obj
+
+
 def camel(name):
     first, *rest = name.split("_")
     return first + "".join(s.capitalize() for s in rest)

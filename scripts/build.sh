@@ -9,7 +9,7 @@ python3 -m blood_bridge.accelerate contracts/*.json --out blood_bridge --compile
 "$compiler" --version | tee "$root/compiler.txt"
 compile() {
   BLOOD="$compiler" python3 -m blood_bridge build "$1" --package "$2" \
-    --contract "contracts/$3.json" --out "$root" "${@:4}"
+    --out "$root" "${@:3}"
 }
 
 # Fetch only pinned, checksum-verified integration fixtures.
@@ -31,11 +31,11 @@ if [[ ${1:-all} == bml ]]; then
     "BML-$pin"/{package.lock,LICENSE,packages/{core,array,linalg,sci,ml}}
   cp -R examples/bml "$src/packages/"
   echo 'Workspace { members: ["packages/*"] }' > "$src/workspace.blood"
-  compile "$src" bridge_bml bml --test
+  compile "$src" bridge_bml --name BML --test
   exit 0
 fi
 
-compile examples/dot dot dot --test
+compile examples/dot dot --test
 if [[ ${1:-all} == dot ]]; then exit 0; fi
 fetch stats.tar.gz https://codeload.github.com/orloworks/blood-stats/tar.gz/e113df29843a9e4b70e14839df7603bd235ad82c 22405a1c48b73487d3b68f889f62b92950560f64f4607702e36ffc4de6129ad5
 fetch nanuquant.tar.gz https://codeload.github.com/orloworks/nanuquant-blood/tar.gz/70586b5467a0f0887749b3395a48aaf207bc7918 088f302c8cd5017566da975b465df4c5d5149be558b7cc223ae26c3b7388926b
@@ -47,5 +47,5 @@ tar -xzf build/nanuquant.tar.gz --strip-components=1 -C build/nanuquant
 cp build/nanuquant/library/*.blood build/nanuquant/risk/lib.blood build/risk/
 # The Stats unit tests live in a sibling of its export package.
 (cd build/stats-src && "$compiler" test stats --release --frozen)
-compile build/stats-src bridge stats
-compile build/risk risk nanuquant --test
+compile build/stats-src bridge --contract contracts/stats.json
+compile build/risk risk --contract contracts/nanuquant.json --test

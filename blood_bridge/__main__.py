@@ -8,14 +8,8 @@ import subprocess
 import sys
 from pprint import pformat
 from textwrap import indent
-from .contract import camel, validate
-
-
-def unique(items):
-    obj = dict(items)
-    if len(obj) != len(items):
-        raise ValueError("Duplicate JSON key")
-    return obj
+from tempfile import TemporaryDirectory
+from .contract import camel, unique, validate
 
 
 def returns(result):
@@ -95,20 +89,51 @@ def generate(spec):
     }
 
 
-def load_contract(path):
+def check_module_name(path):
     if not re.fullmatch("[a-z][a-z0-9_]*", path.stem):
         raise ValueError("Use a lowercase module name")
+
+
+def load_contract(path):
+    check_module_name(path)
     spec = json.loads(path.read_text(), object_pairs_hook=unique)
     return spec, generate(spec)
 
 
-def build(argv):
-    from .build import compile_package
+def save_contract(spec, path, check):
+    if path is None:
+        if check:
+            raise ValueError("Use --out FILE with --check")
+        print(json.dumps(spec, indent=2))
+        return
+    if path.suffix != ".json":
+        raise ValueError("Use --out with a .json file")
+    check_module_name(path)
+    if check:
+        previous = validate(json.loads(path.read_text(), object_pairs_hook=unique))
+        if previous != spec:
+            raise ValueError(f"Stale contract: {path}")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as directory:
+        stage = Path(directory) / path.name
+        stage.write_text(json.dumps(spec, indent=2) + "\n")
+        stage.replace(path)
+
+
+def package_command(verb, argv):
+    from .build import BloodPackage, compile_package
+    from .discovery import discover
     from .native import AbiError
 
+    preview = verb == "discover"
     parser = argparse.ArgumentParser(
-        prog="blood-bridge build",
-        description="Compile a trusted Blood package and generate its host bindings.",
+        prog=f"blood-bridge {verb}",
+        description=(
+            "Read a v1 contract from checked Blood exports without linking or loading a library."
+            if preview
+            else "Compile a trusted Blood package and generate its host bindings."
+        ),
     )
     parser.add_argument(
         "root",
@@ -117,51 +142,72 @@ def build(argv):
         default=Path("."),
         help="Package or workspace directory (default: current directory)",
     )
-    parser.add_argument(
-        "--package", help="Member name (required for workspaces and Blood 0.0.25)"
-    )
-    parser.add_argument(
-        "--contract", required=True, type=Path, help="Bridge JSON contract"
-    )
-    parser.add_argument(
-        "--out",
-        type=Path,
-        default=Path("build"),
-        help="Output directory (default: ./build)",
-    )
-    parser.add_argument(
-        "--target",
-        choices=("native", "wasm", "both"),
-        default="both",
-        help="Targets to build (default: both)",
-    )
+    parser.add_argument("--package", help="Member name (required for workspaces)")
     parser.add_argument(
         "--offline", action="store_true", help="Use cached dependencies only"
     )
-    parser.add_argument(
-        "--test",
-        action="store_true",
-        help="Run the selected package's Blood tests before compiling",
-    )
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--name", help="PascalCase name for the inferred interface")
+    if preview:
+        parser.add_argument(
+            "--out", type=Path, help="JSON output file (default: stdout)"
+        )
+        parser.add_argument(
+            "--check", action="store_true", help="Compare with --out without writing"
+        )
+    else:
+        source.add_argument(
+            "--contract",
+            type=Path,
+            help="Use an explicit JSON contract instead of discovery",
+        )
+        parser.add_argument(
+            "--out",
+            type=Path,
+            default=Path("build"),
+            help="Output directory (default: ./build)",
+        )
+        parser.add_argument(
+            "--target",
+            choices=("native", "wasm", "both"),
+            default="both",
+            help="Targets to build (default: both)",
+        )
+        parser.add_argument(
+            "--test",
+            action="store_true",
+            help="Run the selected package's Blood tests before compiling",
+        )
+
     args = parser.parse_args(argv)
     try:
-        spec, bindings = load_contract(args.contract)
-        compile_package(args, spec, bindings)
+        package = BloodPackage(args.root, args.package, args.offline)
+        explicit = not preview and args.contract is not None
+        if explicit:
+            spec, bindings = load_contract(args.contract)
+            stem = args.contract.stem
+        package.check()
+        if not explicit:
+            stem, spec = discover(package, args.name)
+            if preview:
+                return save_contract(spec, args.out, args.check)
+            bindings = generate(spec)
+        compile_package(package, args, stem, spec, bindings, inferred=not explicit)
     except subprocess.CalledProcessError as exc:
-        step = "pkg fetch" if exc.cmd[1] == "pkg" else exc.cmd[1]
+        step = " ".join(exc.cmd[1:3]) if exc.cmd[1] == "pkg" else exc.cmd[1]
         parser.exit(1, f"blood {step} failed (exit {exc.returncode})\n")
     except (OSError, ValueError, AbiError) as exc:
         parser.error(str(exc))
 
 
 def main():
-    if sys.argv[1:2] == ["build"]:
-        return build(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] in ("build", "discover"):
+        return package_command(sys.argv[1], sys.argv[2:])
 
     p = argparse.ArgumentParser(
         prog="blood-bridge",
         description=__doc__,
-        epilog="To compile a package and generate bindings, see blood-bridge build --help.",
+        epilog="See blood-bridge discover --help to inspect exports or blood-bridge build --help to compile them.",
     )
     p.add_argument("contracts", nargs="+", type=Path)
     p.add_argument("--out", type=Path, required=True)

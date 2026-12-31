@@ -52,9 +52,12 @@ class PackageBuild(unittest.TestCase):
         lib.mkdir(parents=True)
         api.mkdir()
         (root / "workspace.blood").write_text('Workspace { members: ["lib", "api"] }')
-        (lib / "package.blood").write_text('Package { name: "mathlib", caps: [] }')
+        (lib / "package.blood").write_text(
+            'Package { name: "mathlib", caps: [], ffi: Ffi { symbols: ["lib_twice"] } }'
+        )
         (lib / "lib.blood").write_text(
             "namespace mathlib\npub fn twice(x: f64) -> f64 { x + x }\n"
+            '@export("lib_twice")\npub fn other(x: f64) -> f64 { twice(x) }\n'
         )
         (api / "package.blood").write_text(
             'Package { name: "example_api", caps: [], deps: [Dep { name: "mathlib" }],'
@@ -71,11 +74,26 @@ class PackageBuild(unittest.TestCase):
         args = [root, "--contract", contract.name, "--offline"]
         self.build(*args, error="--package NAME")
         args += ["--package", "example_api"]
-        self.build(*args, "--target", "native")
+        self.build(
+            root,
+            "--offline",
+            "--package",
+            "example_api",
+            "--name",
+            "Sample",
+            "--target",
+            "native",
+        )
         native = contents(self.out)
+        self.assertEqual(json.loads(native[Path("bindings/sample.json")]), spec)
         self.assertEqual(
             set(native),
-            {Path("sample" + EXT), Path("sample.h"), Path("bindings/sample.py")},
+            {
+                Path("sample" + EXT),
+                Path("sample.h"),
+                Path("bindings/sample.py"),
+                Path("bindings/sample.json"),
+            },
         )
         self.build(*args, "--target", "wasm")
         files = contents(self.out)
@@ -121,15 +139,17 @@ class PackageBuild(unittest.TestCase):
 
     def test_wasm_link_failure_preserves_native_and_bindings(self):
         shutil.copytree(ROOT / "examples/dot", self.tmp, dirs_exist_ok=True)
-        args = ["--package", "dot", "--contract", ROOT / "contracts/dot.json"]
-        self.build(*args, "--target", "native")
+        self.build("--target", "native")
         previous = contents(self.out)
+        self.assertIn(Path("bindings/dot.json"), previous)
         source = self.tmp / "lib.blood"
         source.write_text(
-            source.read_text().replace("out[0] = total", "out[0] = -total")
+            source.read_text().replace(
+                '@export("dot_product")', '@export("dot_changed")'
+            )
         )
         self.env["BLOOD_WASM_LD"] = str(self.tmp / "missing-wasm-ld")
-        self.build(*args, error="missing-wasm-ld")
+        self.build(error="missing-wasm-ld")
         self.assertEqual(previous, contents(self.out))
 
     def test_missing_and_stale_locks_are_never_rewritten(self):

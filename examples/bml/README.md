@@ -1,7 +1,7 @@
 # BML from Python and WebAssembly
 
-The [contract](../../contracts/bml.json) generates Python, JavaScript and TypeScript
-bindings for this [Blood adapter](lib.blood). It calls the public APIs of
+Bridge discovers the [contract](../../contracts/bml.json) from the exports and
+output layouts in this [Blood adapter](lib.blood). The adapter calls the public APIs of
 [BML at 0164e8d](https://github.com/mozayed007/BML/tree/0164e8d3e80f4091c5175f47373b0d965da44281).
 Matrix multiplication, vector dot and Euclidean norm use BML's pure Blood
 `SimdBlas` provider. Ridge fits a real `bml.ml.Ridge` model inside each call.
@@ -27,7 +27,8 @@ adapter uses the same package command as other Bridge consumers. To
 rebuild from that workspace and cached dependencies, run
 
 ```sh
-blood-bridge build build/bml-src --package bridge_bml --contract contracts/bml.json --out build --offline --test
+blood-bridge discover build/bml-src --package bridge_bml --name BML --offline --out contracts/bml.json --check
+blood-bridge build build/bml-src --package bridge_bml --name BML --out build --offline --test
 ```
 
 The Python test checks both native paths and calls Node to replay the same

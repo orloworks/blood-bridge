@@ -10,7 +10,7 @@ import sklearn
 from sklearn.datasets import load_diabetes
 from sklearn.linear_model import Ridge
 
-from blood_bridge.adapters.bml import BML
+from build.bindings.bml import BML
 from blood_bridge.contract import camel
 
 

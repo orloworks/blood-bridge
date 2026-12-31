@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createBML } from "@orloworks/blood-bridge/bml";
+import { createBML } from "../build/bindings/bml.mjs";
 
 const module = new WebAssembly.Module(readFileSync("build/bml.wasm"));
 assert.deepEqual(WebAssembly.Module.imports(module), []);

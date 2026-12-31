@@ -14,6 +14,7 @@ priv fn scalar(value: f64, mut out: [f64]) -> i32 {
     1
 }
 
+/// @bridge {"result": "scalar"}
 @export("bb_bml_dot")
 pub fn dot(x: [f64], y: [f64], mut out: [f64]) -> i32 {
     if x.len() != y.len() || out.len() != 1 { return -1 }
@@ -26,6 +27,7 @@ pub fn dot(x: [f64], y: [f64], mut out: [f64]) -> i32 {
     }
 }
 
+/// @bridge {"result": "scalar"}
 @export("bb_bml_norm")
 pub fn norm(x: [f64], mut out: [f64]) -> i32 {
     if out.len() != 1 { return -1 }
@@ -38,6 +40,7 @@ pub fn norm(x: [f64], mut out: [f64]) -> i32 {
     }
 }
 
+/// @bridge {"result": "matmul"}
 @export("bb_bml_matmul")
 pub fn matmul(a: [f64], b: [f64], inner: u32, mut out: [f64]) -> i32 {
     let k = inner.to_u64()
@@ -54,6 +57,7 @@ pub fn matmul(a: [f64], b: [f64], inner: u32, mut out: [f64]) -> i32 {
     }
 }
 
+/// @bridge {"result": "rows"}
 @export("bb_bml_matvec")
 pub fn matvec(a: [f64], cols: u32, x: [f64], mut out: [f64]) -> i32 {
     let n = cols.to_u64()
@@ -63,6 +67,7 @@ pub fn matvec(a: [f64], cols: u32, x: [f64], mut out: [f64]) -> i32 {
     if finite(out) { 1 } else { -2 }
 }
 
+/// @bridge {"result": "length"}
 @export("bb_bml_transpose")
 pub fn transpose(a: [f64], cols: u32, mut out: [f64]) -> i32 {
     let n = cols.to_u64()
@@ -72,6 +77,7 @@ pub fn transpose(a: [f64], cols: u32, mut out: [f64]) -> i32 {
     1
 }
 
+/// @bridge {"result": "scalar"}
 @export("bb_bml_sum")
 pub fn sum(x: [f64], mut out: [f64]) -> i32 {
     if out.len() != 1 { return -1 }
@@ -79,6 +85,7 @@ pub fn sum(x: [f64], mut out: [f64]) -> i32 {
     scalar(bml.array.sum_f64_slice(x), mut out)
 }
 
+/// @bridge {"result": "length"}
 @export("bb_bml_exp")
 pub fn exp(x: [f64], mut out: [f64]) -> i32 {
     if x.len() != out.len() { return -1 }
@@ -87,6 +94,7 @@ pub fn exp(x: [f64], mut out: [f64]) -> i32 {
     if finite(out) { 1 } else { -2 }
 }
 
+/// @bridge {"result": "scalar"}
 @export("bb_bml_quantile")
 pub fn quantile(x: [f64], q: f64, mut out: [f64]) -> i32 {
     if x.len() == 0 || out.len() != 1 { return -1 }
@@ -97,6 +105,7 @@ pub fn quantile(x: [f64], q: f64, mut out: [f64]) -> i32 {
     }
 }
 
+/// @bridge {"result": ["count", "mean", "variance", "std", "min", "q1", "median", "q3", "max"]}
 @export("bb_bml_describe")
 pub fn describe(x: [f64], ddof: u32, mut out: [f64]) -> i32 {
     if x.len() <= ddof.to_u64() || out.len() != 9 { return -1 }
@@ -126,6 +135,7 @@ priv fn ridge(query: [f64], p: u64, train: [f64], target: [f64], alpha: f64) -> 
     model.predict(bml.array.Array.from_f64(query.len()/p, p, query)?)?
 }
 
+/// @bridge {"result": "rows"}
 @export("bb_bml_ridge_predict")
 pub fn ridge_predict(query: [f64], cols: u32, train: [f64], target: [f64], alpha: f64, mut out: [f64]) -> i32 {
     let p = cols.to_u64()

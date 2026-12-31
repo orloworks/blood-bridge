@@ -14,8 +14,10 @@ export PYTHONPATH="$staging/python"
 export KERNELS="$root/build"
 export BLOOD_TOOLCHAIN=local VERSION="${VERSION:-0.0.26}"
 export BLOOD="${BLOOD:-$("$root/scripts/compiler.sh" "$VERSION")}"
-"$staging/python/bin/blood-bridge" build "$root/examples/dot" --package dot \
-  --contract "$root/contracts/dot.json" --out generated --test --offline
+"$staging/python/bin/blood-bridge" build "$root/examples/dot" \
+  --out generated --test --offline
+"$staging/python/bin/blood-bridge" discover "$root/examples/dot" --offline \
+  --out "$root/contracts/dot.json" --check
 python3 -m blood_bridge "$root/contracts/dot.json" --out generated/bindings --check
 if [[ $VERSION == 0.0.26 ]]; then
   # An ordinary package from a Git lock, with no bundled Bridge adapter.
@@ -23,9 +25,10 @@ if [[ $VERSION == 0.0.26 ]]; then
   shasum -a 256 "$sample"/package.{blood,lock} > inputs.sha256
   # Resolve from a cold cache, then build the other target entirely offline.
   export BLOOD_PKG_CACHE="$staging/cache"
-  demo=("$staging/python/bin/blood-bridge" build "$sample" --contract "$sample/simulation.json" --out generated)
+  demo=("$staging/python/bin/blood-bridge" build "$sample" --out generated)
   "${demo[@]}" --target native
   "${demo[@]}" --target wasm --offline
+  "$staging/python/bin/blood-bridge" discover "$sample" --offline --out "$sample/simulation.json" --check
   shasum -a 256 -c inputs.sha256
 fi
 python3 - <<'PY'

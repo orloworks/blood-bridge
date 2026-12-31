@@ -4,8 +4,8 @@
 
 Build native Python and typed JavaScript/WebAssembly bindings for a
 [Blood](https://github.com/anomalyco/blood) package. Blood's package manager
-resolves dependencies. Bridge pairs exported functions with a numerical
-[contract](CONTRACT.md) and generates host bindings. Both runtimes support
+resolves dependencies. Bridge discovers a numerical [contract](CONTRACT.md)
+from checked exports and generates host bindings. Both runtimes support
 reusable inputs, explicit fallback and checks against a numerical reference.
 
 **Experimental.** This source distribution targets Blood 0.0.25 and 0.0.26.
@@ -31,14 +31,29 @@ From this checkout, try a package with no external dependencies.
 
 ```sh
 python3 -m pip install .
-blood-bridge build examples/dot --package dot --contract contracts/dot.json --out build --test
+blood-bridge discover examples/dot
+blood-bridge build examples/dot --test
 ```
 
-From a standalone package on Blood 0.0.26, the short form is
-`blood-bridge build --contract api.json`. It builds both targets in `./build`.
-All paths are relative to the caller’s working directory. Use a
-`workspace.blood` root and `--package NAME` to select a workspace member.
-Blood 0.0.25 also needs the name for standalone packages.
+Inside a standalone package, run `blood-bridge build`. It builds both targets
+and saves the discovered contract alongside the bindings in `./build/bindings`.
+Use `--out DIR` to change the build directory. Paths are relative to the caller.
+For a workspace, pass its root and select a member with `--package NAME`.
+
+`discover` prints JSON to stdout without compiling a shared library or running
+the exports. To save a contract and check it for drift in CI, run
+
+```sh
+blood-bridge discover examples/dot --out api/dot.json
+blood-bridge discover examples/dot --out api/dot.json --check
+```
+
+Bridge reads public `@export` functions. It infers scalar returns and input
+types. For a status code and an output slice, declare the layout in a
+[`/// @bridge` comment](CONTRACT.md#discovery). Use `--name BML` to override
+the inferred class name and module stem. To supply a custom interface,
+run `blood-bridge build examples/dot --package dot --contract contracts/dot.json`.
+This skips export discovery and uses the JSON filename as the output stem.
 
 Manage dependencies and grants with `blood pkg add` and `blood pkg lock`.
 Bridge calls `blood pkg fetch` when a lock exists. Use `--offline` to require
@@ -51,8 +66,7 @@ With `--test`, the selected package’s Blood tests run before compilation.
 | `--target wasm` | `dot.wasm`, `bindings/dot.mjs` and `bindings/dot.d.mts` |
 | `--target both` (default) | Both sets in the output directory |
 
-The JSON filename supplies the output stem. Bridge checks the generated
-header for each requested target before replacing any existing artifacts.
+Bridge checks the generated header for each requested target before replacing any existing artifacts.
 A failed compilation or signature check leaves previous outputs in place.
 Building just one target leaves the other target’s files untouched.
 The runtime checks the ABI probe and Wasm imports when loading. In Python,
@@ -76,8 +90,7 @@ Blood resolves the package. The local adapter exposes one seeded sample
 without a Bridge dependency in BML or a BML-specific build rule.
 
 ```sh
-blood-bridge build examples/simulation --package simulation \
-  --contract examples/simulation/simulation.json --out build
+blood-bridge build examples/simulation
 ```
 
 The [full BML example](examples/bml/) also calls the array, scientific and

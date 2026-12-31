@@ -27,12 +27,63 @@ returned records keep their original spelling. The optional `abi` pair names
 a zero-argument i32 export and the expected version. Use a probe for new
 libraries. The NanuQuant integration predates this convention.
 
+## Discovery
+
+`blood-bridge discover [ROOT]` runs Blood's frozen package check. For a
+standalone project with dependencies, it uses `blood pkg info` to identify
+the root package. For a workspace, select a member with `--package NAME`.
+Bridge reads `blood map --sig` and `blood show` as JSON. It only includes
+public functions with a named `@export` in the selected package. A function's
+Blood name becomes its host method name and the export string becomes its
+ABI symbol. In the [simulation example](examples/simulation/lib.blood), the
+host method `sample` links to `sample_once`.
+
+```blood
+@export("sample_once")
+pub fn sample(seed: u32) -> f64 {
+    let rng = bml.core.SplitMix64.new(seed.to_u64())
+    rng.next_f64()
+}
+```
+
+Bridge maps immutable `[f64]` inputs to `vector` and preserves `u32`, `u64`
+and `f64` in declaration order. Direct `f64` returns default to signed
+values. Use `/// @bridge {"result":"nonnegative"}` only when a negative
+return signals failure. An exported `abi()` or `abi_version()` returning a
+single literal `i32` supplies the optional version probe.
+
+For a function returning status, the trailing mutable slice gives the
+element type but leaves the size and meaning of its contents unspecified.
+Declare those details above the export, as in [Dot](examples/dot/lib.blood).
+
+```blood
+/// @bridge {"result":"scalar","declines":true}
+@export("dot_product")
+pub fn product(x: [f64], y: [f64], mut out: [f64]) -> i32 {
+    // ...
+}
+```
+
+Use one JSON object with `result` and optional `scratch` and `declines`.
+The layout rules below apply. A `mut out: [u8]` requires `"mask"`.
+Use `/// @bridge skip` to omit an export. Missing layouts, unsupported
+signatures and invalid hints fail discovery. For a different selection
+or custom host names, supply an explicit `--contract FILE` to `build`.
+
+The package name `math_kit` gives class `MathKit` and module `math_kit`.
+Override both with `--name SampleApi` for `SampleApi` and `sample_api`.
+`discover --out math_kit.json --check` compares parsed contracts, ignoring
+whitespace and object key order. It never rewrites the file. `build` uses
+the same discovery rules and checks each target's emitted C header. Only a
+test of the kernel can establish that it writes the promised output layout.
+
 ## Parameters
 
 Arguments are ordered pairs of name and type. A `vector` expands to an
 immutable slice of f64 values, a pointer followed by an element count.
 Native lengths use size_t. Wasm32 lengths and pointers use i32. A `u32` is
-a checked unsigned integer. A `f64` is a scalar double. Slices are one
+a checked unsigned integer. A `u64` is limited to 2^53 − 1 for JS compatibility.
+An `f64` is a scalar double. Slices are one
 dimensional. Unsupported layouts belong in the host adapter.
 
 | Result | Blood return | Trailing mutable slice (f64 unless specified) |
@@ -47,6 +98,7 @@ dimensional. Unsupported layouts belong in the host adapter.
 | `"rows"` | i32 status | One value per row of the first matrix |
 | `"matmul"` | i32 status | Flat row-major matrix product |
 | `"windows"` | i32 status | Two values per full window, width from 2 to n |
+| `"buffer"` | i32 status | [Caller-specified capacity](#registry-and-batch-kernels) |
 
 For `rows`, start with a flat vector and a u32 column count. Additional
 arguments are allowed. For `matmul`, use exactly two flat vectors followed
