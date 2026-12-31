@@ -1,0 +1,7 @@
+namespace simulation
+
+@export("sample_once")
+pub fn sample(seed: u32) -> f64 {
+    let rng = bml.core.SplitMix64.new(seed.to_u64())
+    rng.next_f64()
+}

@@ -38,3 +38,13 @@ const packed: Float64Array = kernel.metrics([1,2],2,0,{capacity:5,length:5}).val
 const status: number = kernel.compute([1,2],[],135,252,0,0,{capacity:10,rowWidth:1}).status;
 // @ts-expect-error Width and length are mutually exclusive
 kernel.metrics([1],1,0,{capacity:5,rowWidth:1,length:5});
+
+import { createBML } from "@orloworks/blood-bridge/bml";
+const bml = createBML(mod);
+const train = bml.prepare([1, 2, 3]);
+const predictions: Float64Array = bml.ridgePredict([4], 1, train, [2, 4, 6], 1);
+const product: Float64Array = bml.matmul(train, [2], 1);
+const quartile: number = bml.describe(train, 0).q1;
+// @ts-expect-error Matrix products require the shared dimension
+bml.matmul(train, [2]);
+bml.dispose();

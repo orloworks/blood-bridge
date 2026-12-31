@@ -2,10 +2,11 @@
 
 [![Bridge](https://github.com/orloworks/blood-bridge/actions/workflows/check.yml/badge.svg)](https://github.com/orloworks/blood-bridge/actions/workflows/check.yml)
 
-Write a numerical kernel in [Blood](https://github.com/anomalyco/blood).
-Describe its exports once. Generate a Python class for the native shared library
-and a typed JavaScript factory for WebAssembly. Both support reusable inputs,
-explicit fallback and numerical checks against a reference implementation.
+Build native Python and typed JavaScript/WebAssembly bindings for a
+[Blood](https://github.com/anomalyco/blood) package. Blood's package manager
+resolves dependencies. Bridge pairs exported functions with a numerical
+[contract](CONTRACT.md) and generates host bindings. Both runtimes support
+reusable inputs, explicit fallback and checks against a numerical reference.
 
 **Experimental.** This source distribution targets Blood 0.0.25 and 0.0.26.
 Pin your compiler, generated files and kernel together. The runtime packages
@@ -14,12 +15,74 @@ contain adapters, not compiled kernels. Build the binaries from trusted sources.
 | Integration | What runs |
 | --- | --- |
 | [Dot product](examples/dot/lib.blood) | A complete small Blood package with a signed result and an explicit fallback |
+| [BML](examples/bml/) | Ten float64 methods covering matrix products, descriptive statistics and Ridge training with prediction |
 | [Blood Stats](contracts/stats.json) | Ten methods including quantiles, rolling windows and normal probabilities |
 | [Learning](contracts/learning.json) | Dense transforms, row normalization, linear prediction and regression scores |
 | [NanuQuant](contracts/nanuquant.json) | Batch metrics, the operation registry and a fused report with 24 daily metrics |
 
 [Inspect all 24 results](evidence/) from the native and Wasm adapters on
 up to 10 million synthetic returns, alongside NumPy and SciPy.
+
+## Build a package
+
+Install the Python project and put Blood on PATH, or set `BLOOD` to a compiler
+executable. For Wasm, install a linker as described [below](#try-the-complete-example).
+From this checkout, try a package with no external dependencies.
+
+```sh
+python3 -m pip install .
+blood-bridge build examples/dot --package dot --contract contracts/dot.json --out build --test
+```
+
+From a standalone package on Blood 0.0.26, the short form is
+`blood-bridge build --contract api.json`. It builds both targets in `./build`.
+All paths are relative to the caller’s working directory. Use a
+`workspace.blood` root and `--package NAME` to select a workspace member.
+Blood 0.0.25 also needs the name for standalone packages.
+
+Manage dependencies and grants with `blood pkg add` and `blood pkg lock`.
+Bridge calls `blood pkg fetch` when a lock exists. Use `--offline` to require
+cached dependencies. Checks, tests and compilation run with `--frozen`.
+With `--test`, the selected package’s Blood tests run before compilation.
+
+| Target | Outputs for the Dot contract |
+| --- | --- |
+| `--target native` | `dot.h`, `dot.dylib` on macOS or `dot.so` on Linux, and `bindings/dot.py` |
+| `--target wasm` | `dot.wasm`, `bindings/dot.mjs` and `bindings/dot.d.mts` |
+| `--target both` (default) | Both sets in the output directory |
+
+The JSON filename supplies the output stem. Bridge checks the generated
+header for each requested target before replacing any existing artifacts.
+A failed compilation or signature check leaves previous outputs in place.
+Building just one target leaves the other target’s files untouched.
+The runtime checks the ABI probe and Wasm imports when loading. In Python,
+import `Dot` from `build.bindings.dot` and pass the shared library path.
+For JavaScript, install the local package with `npm install /path/to/blood-bridge`
+and import `createDot` from `./build/bindings/dot.mjs`. Custom Python bindings
+use ctypes unless a [matching accelerator](#accelerate-python-calls) is installed.
+
+A public Blood function still needs an `@export` compatible with the contract.
+For a library that exposes Blood types such as vectors or models, write a
+small Blood adapter in a consumer package. The upstream library stays free
+of host dependencies. A new adapter needs no entry in the Bridge CLI.
+The [BML adapter](examples/bml/lib.blood) shows how to keep a model within
+one call and return predictions as a float64 vector.
+
+### Use a Git dependency
+
+The [simulation example](examples/simulation/) uses Blood 0.0.26 and the original
+`bml.core` via its [pinned Git source](examples/simulation/package.blood).
+Blood resolves the package. The local adapter exposes one seeded sample
+without a Bridge dependency in BML or a BML-specific build rule.
+
+```sh
+blood-bridge build examples/simulation --package simulation \
+  --contract examples/simulation/simulation.json --out build
+```
+
+The [full BML example](examples/bml/) also calls the array, scientific and
+ML packages. These require a staged workspace at the pinned revision due to
+[BML issue #6](https://github.com/mozayed007/BML/issues/6).
 
 ## Try the complete example
 
@@ -42,7 +105,7 @@ scripts/build.sh dot
 ```python
 import sys
 import numpy as np
-from blood_bridge.adapters.dot import Dot
+from build.bindings.dot import Dot
 
 path = "build/dot.dylib" if sys.platform == "darwin" else "build/dot.so"
 dot = Dot(path, mode="audit", references={"product": np.dot})
@@ -62,7 +125,7 @@ own name. The runtime itself needs only a compiled `WebAssembly.Module`.
 
 ```js
 import { readFileSync } from "node:fs";
-import { createDot } from "@orloworks/blood-bridge/dot";
+import { createDot } from "./build/bindings/dot.mjs";
 
 const module = new WebAssembly.Module(readFileSync("build/dot.wasm"));
 const dot = createDot(module);
@@ -77,6 +140,14 @@ try {
 Prepared vectors stay in Wasm memory across calls. Release each handle
 with `x.dispose()` or release all of an instance's buffers with `dot.dispose()`.
 Results are owned by the caller. See [buffer lifetimes](CONTRACT.md#memory).
+
+## Call BML
+
+Run `scripts/build.sh bml` with Blood 0.0.26. This builds a pinned BML
+checkout with its own locked dependencies into a native library and an
+import-free Wasm module. Use `blood_bridge.adapters.bml.BML` from Python
+or `createBML` from `@orloworks/blood-bridge/bml` in JavaScript.
+[Run a prediction and verify the results against NumPy and scikit-learn](examples/bml/).
 
 ## Generate bindings for another kernel
 
@@ -171,7 +242,7 @@ does not implement NumPy, SciPy or scikit-learn as a whole.
 ## Reproduce the integration tests
 
 Add TypeScript 5.9 to PATH. The full build downloads pinned copies of the
-two consumer projects and the independent financial reference. It writes
+consumer projects and the independent financial reference. It writes
 only into the checkout's ignored build and toolchain directories.
 
 ```sh

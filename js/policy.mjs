@@ -21,8 +21,10 @@ function compare(a, b, rtol, atol, path) {
       throw new Mismatch(path + ": got " + a + ", expected " + b);
     return;
   }
-  const sequence = (x) => Array.isArray(x) || x instanceof Float64Array;
+  const sequence = (x) =>
+    Array.isArray(x) || x instanceof Float64Array || x instanceof Uint8Array;
   if (sequence(a) && sequence(b)) {
+    if (a instanceof Uint8Array || b instanceof Uint8Array) rtol = atol = 0;
     if (a.length !== b.length) throw new Mismatch(path + ": different lengths");
     for (let j = 0; j < a.length; j++)
       compare(a[j], b[j], rtol, atol, path + "[" + j + "]");

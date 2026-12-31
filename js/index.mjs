@@ -25,12 +25,22 @@ function bytes(n) {
   return size;
 }
 
-function outputCount(kind, n, width) {
+function outputCount(kind, n, second, inner) {
+  if (kind === "rows" || kind === "matmul") {
+    const width = kind === "rows" ? second : inner;
+    if (!width || !n || n % width) throw RangeError("Invalid matrix dimensions");
+    const rows = n / width;
+    if (kind === "rows") return rows;
+    if (!second.length || second.length % width)
+      throw RangeError("Invalid matrix dimensions");
+    return rows * (second.length / width);
+  }
   if (kind === "windows") {
+    const width = second;
     if (width < 2 || width > n) throw RangeError("Invalid window");
     return 2 * (n - width + 1);
   }
-  if (kind === "length") return n;
+  if (kind === "length" || kind === "mask") return n;
   if (kind === "scalar") return 1;
   if (Array.isArray(kind)) return kind.length;
   return kind;
@@ -177,9 +187,10 @@ export function createBridge(module, contract, options = {}) {
       ? capacityHint
       : direct
         ? 0
-        : outputCount(kind, n, args[1]);
+        : outputCount(kind, n, args[1], args[2]);
     const size = op.scratch ? Math.max(count, n) : count;
-    const needed = temporary + size;
+    // Scratch is measured in doubles, while a mask output uses one byte per lane.
+    const needed = temporary + (kind === "mask" ? Math.ceil(size / 8) : size);
     // Never retain a typed view across an allocation or kernel. Memory may grow.
     if (
       needed ||
@@ -227,6 +238,8 @@ export function createBridge(module, contract, options = {}) {
       );
     if (status !== 1 || direct)
       throw Error(name + ": unexpected status " + status);
+    if (kind === "mask")
+      return new Uint8Array(e.memory.buffer, cursor, count).slice();
     const view = new Float64Array(e.memory.buffer, cursor, count);
     return packed ? view.slice() : decode(kind, view);
   }

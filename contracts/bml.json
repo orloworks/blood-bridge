@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "BML",
+  "abi": ["bb_bml_abi", 1],
+  "methods": {
+    "dot": {"symbol": "bb_bml_dot", "args": [["x", "vector"], ["y", "vector"]], "result": "scalar"},
+    "norm": {"symbol": "bb_bml_norm", "args": [["x", "vector"]], "result": "scalar"},
+    "matmul": {"symbol": "bb_bml_matmul", "args": [["a", "vector"], ["b", "vector"], ["inner", "u32"]], "result": "matmul"},
+    "matvec": {"symbol": "bb_bml_matvec", "args": [["a", "vector"], ["cols", "u32"], ["x", "vector"]], "result": "rows"},
+    "transpose": {"symbol": "bb_bml_transpose", "args": [["a", "vector"], ["cols", "u32"]], "result": "length"},
+    "sum": {"symbol": "bb_bml_sum", "args": [["x", "vector"]], "result": "scalar"},
+    "exp": {"symbol": "bb_bml_exp", "args": [["x", "vector"]], "result": "length"},
+    "quantile": {"symbol": "bb_bml_quantile", "args": [["x", "vector"], ["q", "f64"]], "result": "scalar"},
+    "describe": {"symbol": "bb_bml_describe", "args": [["x", "vector"], ["ddof", "u32"]], "result": ["count", "mean", "variance", "std", "min", "q1", "median", "q3", "max"]},
+    "ridge_predict": {"symbol": "bb_bml_ridge_predict", "args": [["query", "vector"], ["cols", "u32"], ["train", "vector"], ["target", "vector"], ["alpha", "f64"]], "result": "rows"}
+  }
+}

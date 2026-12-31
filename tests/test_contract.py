@@ -21,6 +21,8 @@ class Contracts(unittest.TestCase):
             {"result": True},
             {"result": "nonnegative"},
             {"result": "windows"},
+            {"result": "rows"},
+            {"result": "matmul"},
             {"result": ["x", "x"]},
             {"symbol": "b();"},
             {"symbol": "dot_abi"},

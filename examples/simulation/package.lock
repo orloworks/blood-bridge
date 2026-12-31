@@ -1,0 +1,12 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "bml.core"
+      url: "https://github.com/mozayed007/BML.git"
+      version: "0.1.0"
+      commit: "0164e8d3e80f4091c5175f47373b0d965da44281"
+      hash: "blake3:4fc28d07641e78120a7fd4eb1c51068b5198b7503ade8ad93723b79147804c5d"
+      path: "packages/core"
+    }
+  ]
+}

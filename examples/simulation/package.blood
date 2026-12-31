@@ -1,0 +1,15 @@
+Package {
+    name: "simulation"
+    caps: []
+    deps: [
+        Dep {
+            name: "bml.core"
+            source: .Git {
+                url: "https://github.com/mozayed007/BML.git"
+                rev: "0164e8d3e80f4091c5175f47373b0d965da44281"
+                path: "packages/core"
+            }
+        }
+    ]
+    ffi: Ffi { symbols: ["sample_once"] }
+}

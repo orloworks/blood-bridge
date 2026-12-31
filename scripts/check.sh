@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PYTHONPATH="$PWD"
+export PYTHONPATH="$PWD" BLOOD_TOOLCHAIN=local
+compiler=${BLOOD:-$(scripts/compiler.sh "${VERSION:-0.0.26}")}
+export BLOOD="$compiler"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 python3 -m blood_bridge contracts/*.json --out blood_bridge/adapters --check
 scripts/build.sh
+if [[ ${VERSION:-0.0.26} == 0.0.26 ]]; then
+  scripts/build.sh bml
+  python3 tests/bml.py
+fi
 python3 -m unittest discover -s tests -v
 node --test tests/wasm.test.mjs
 tsc --noEmit --strict --target es2022 --module nodenext tests/types.mts

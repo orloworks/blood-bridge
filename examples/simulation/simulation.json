@@ -1,0 +1,7 @@
+{
+  "name": "Simulation",
+  "version": 1,
+  "methods": {
+    "sample": {"symbol":"sample_once", "args":[["seed","u32"]], "result":"f64"}
+  }
+}

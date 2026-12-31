@@ -24,11 +24,12 @@ _TYPES = {
     "f64": (("double", ct.c_double),),
     "u64": (("uint64_t", ct.c_uint64),),
     "u32": (("uint32_t", ct.c_uint32),),
+    "mask": (("uint8_t *", ct.c_void_p), ("size_t", ct.c_size_t)),
     "output": (("double *", ct.c_void_p), ("size_t", ct.c_size_t)),
 }
 
 
-def _bind(lib, header, symbol, kinds, floating=False):
+def _declaration(header, symbol, kinds, floating=False):
     args = [item for kind in kinds for item in _TYPES[kind]]
     ret = "double" if floating else "int32_t"
     params = (
@@ -39,6 +40,29 @@ def _bind(lib, header, symbol, kinds, floating=False):
     )
     if not re.search(rf"^extern {ret} {symbol}\({params}\);$", header, re.M):
         raise AbiError(f"Missing or incompatible declaration for {symbol}")
+    return args
+
+
+def _signature(op):
+    kinds = [kind for _, kind in op["args"]]
+    direct = op["result"] in DIRECT
+    if not direct:
+        kinds.append("mask" if op["result"] == "mask" else "output")
+    return op["symbol"], kinds, direct
+
+
+def check_header(header, spec, *, native):
+    """Validate the contract against Blood's declarations without loading code."""
+    if native:
+        _declaration(header, "blood_last_trap_code", [])
+    if "abi" in spec:
+        _declaration(header, spec["abi"][0], [])
+    for op in spec["methods"].values():
+        _declaration(header, *_signature(op))
+
+
+def _bind(lib, header, symbol, kinds, floating=False):
+    args = _declaration(header, symbol, kinds, floating)
     try:
         fn = getattr(lib, symbol)
     except AttributeError as exc:
@@ -80,6 +104,18 @@ def _layout(op, args):
         if not 2 <= width <= n:
             raise ValueError("Invalid window")
         count = 2 * (n - width + 1)
+    elif kind in ("rows", "matmul"):
+        width = args[1] if kind == "rows" else args[2]
+        n = args[0].size
+        if not width or not n or n % width:
+            raise ValueError("Invalid matrix dimensions")
+        count = n // width
+        if kind == "matmul":
+            if not args[1].size or args[1].size % width:
+                raise ValueError("Invalid matrix dimensions")
+            count *= args[1].size // width
+        if count >= 2**28:
+            raise ValueError("Matrix result too large")
     elif kind == "length":
         count = args[0].size
     elif kind == "scalar":
@@ -173,16 +209,8 @@ class NativeBridge:
                 raise AbiError(f"{symbol} returned {value}, expected {version}")
         self._ops = {}
         for key, op in spec["methods"].items():
-            kinds = [kind for _, kind in op["args"]]
-            direct = op["result"] in DIRECT
-            _bind(
-                lib,
-                source,
-                op["symbol"],
-                kinds if direct else [*kinds, "output"],
-                direct,
-            )
-            self._ops[key] = (op, kinds)
+            _bind(lib, source, *_signature(op))
+            self._ops[key] = (op, [kind for _, kind in op["args"]])
 
         # Bind only after all symbols, signatures and the ABI probe pass.
         self._fast = {}
@@ -289,7 +317,10 @@ class NativeBridge:
                 raw.append(float(x))
 
         kind = op["result"]
-        if kind not in DIRECT:
+        if kind == "mask":
+            work = np.empty(args[0].size, dtype=np.bool_)
+            raw.extend((work.ctypes.data, work.size))
+        elif kind not in DIRECT:
             if kind == "buffer":
                 count, size, stride = _buffer(args[-1])
             else:
@@ -318,4 +349,4 @@ class NativeBridge:
             return status
         if status != 1 or kind in DIRECT:
             _failure(self._contract["methods"], name, status)
-        return _decode(kind, work, count)
+        return work if kind == "mask" else _decode(kind, work, count)

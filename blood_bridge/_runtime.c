@@ -15,8 +15,8 @@ typedef struct {
     union { double d; uint32_t i; uint64_t l; };
 } Arg;
 
-enum Layout { R_F64, R_NONNEGATIVE, R_SCALAR, R_LENGTH, R_WINDOWS, R_FIXED,
-              R_RECORD, R_BUFFER, R_LIKE, R_FLAT, R_REDUCE };
+enum Layout { R_F64, R_NONNEGATIVE, R_SCALAR, R_LENGTH, R_WINDOWS, R_ROWS, R_MATMUL, R_FIXED,
+              R_RECORD, R_BUFFER, R_MASK, R_LIKE, R_FLAT, R_REDUCE };
 
 typedef struct {
     const char *contract, *key, *name, *symbol;
@@ -26,7 +26,7 @@ typedef struct {
     npy_intp count;
     int source, scratch, reusable;
     const char **fields;
-    double (*call)(void *, const Arg *, double *, size_t);
+    double (*call)(void *, const Arg *, void *, size_t);
     int (*dtype)(const Arg *);
 } Method;
 
@@ -218,11 +218,22 @@ static PyObject *invoke(PyObject *capsule, PyObject *const *args, Py_ssize_t nar
             if (largest > SMALL_OUTPUT) Py_RETURN_NOTIMPLEMENTED;
             return write_small(b, a, x, target, count);
         }
-        if (kind == R_LIKE) { ndim = PyArray_NDIM(x); shape = PyArray_DIMS(x); }
+        if (kind == R_LIKE || kind == R_MASK) { ndim = PyArray_NDIM(x); shape = PyArray_DIMS(x); }
     } else if (kind == R_BUFFER) {
         if (!layout(args[argc], &capacity, &count, &stride)) Py_RETURN_NOTIMPLEMENTED;
-    } else if (kind == R_LENGTH) count = a[0].length;
+    } else if (kind == R_LENGTH || kind == R_MASK) count = a[0].length;
     else if (kind == R_SCALAR) count = 1;
+    else if (kind == R_ROWS || kind == R_MATMUL) {
+        npy_intp width = a[kind == R_ROWS ? 1 : 2].i;
+        if (!width || !a[0].length || a[0].length % width) Py_RETURN_NOTIMPLEMENTED;
+        count = a[0].length / width;
+        if (kind == R_MATMUL) {
+            if (!a[1].length || a[1].length % width) Py_RETURN_NOTIMPLEMENTED;
+            npy_intp cols = a[1].length / width;
+            if (count > ((1 << 28) - 1) / cols) Py_RETURN_NOTIMPLEMENTED;
+            count *= cols;
+        }
+    }
     else if (kind == R_WINDOWS) {
         if (a[1].i < 2 || a[1].i > a[0].length) Py_RETURN_NOTIMPLEMENTED;
         dims[0] = a[0].length - a[1].i + 1;
@@ -234,11 +245,12 @@ static PyObject *invoke(PyObject *capsule, PyObject *const *args, Py_ssize_t nar
     if (op->scratch && a[0].length > capacity) capacity = a[0].length;
     if (kind != R_WINDOWS) dims[0] = capacity;
 
-    double scalar = 0, *out = &scalar;
+    double scalar = 0;
+    void *out = &scalar;
     PyArrayObject *result = NULL;
     if (kind != R_F64 && kind != R_NONNEGATIVE && kind != R_REDUCE &&
         !(kind == R_SCALAR && capacity == 1)) {
-        result = (PyArrayObject *)PyArray_SimpleNew(ndim, shape, NPY_DOUBLE);
+        result = (PyArrayObject *)PyArray_SimpleNew(ndim, shape, kind == R_MASK ? NPY_BOOL : NPY_DOUBLE);
         if (!result) return NULL;
         out = PyArray_DATA(result);
         // The public buffer contract allows unwritten slots. Compact views
@@ -275,7 +287,7 @@ static PyObject *invoke(PyObject *capsule, PyObject *const *args, Py_ssize_t nar
     if (kind == R_REDUCE)
         return scalar_result(op->dtype ? op->dtype(a) : NPY_DOUBLE, scalar);
     if (kind == R_RECORD || kind == R_SCALAR) {
-        PyObject *value = kind == R_RECORD ? record(b, out) : PyFloat_FromDouble(out[0]);
+        PyObject *value = kind == R_RECORD ? record(b, out) : PyFloat_FromDouble(*(double *)out);
         Py_XDECREF(result);
         return value;
     }

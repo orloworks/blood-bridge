@@ -1,0 +1,12 @@
+Package {
+    name: "bridge_bml"
+    caps: []
+    deps: [
+        Dep { name: "blas", source: .Blood }
+        Dep { name: "bml.core", source: .Path { path: "../core" } }
+        Dep { name: "bml.array", source: .Path { path: "../array" } }
+        Dep { name: "bml.sci", source: .Path { path: "../sci" } }
+        Dep { name: "bml.ml", source: .Path { path: "../ml" } }
+    ]
+    ffi: Ffi { symbols: ["bb_bml_*"] }
+}

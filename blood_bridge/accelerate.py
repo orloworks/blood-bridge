@@ -25,7 +25,7 @@ def call_site(index, op, view):
     derive = view.get("derive", {})
     arrays = view.get("arrays", {})
     if view:
-        if op["result"] != "buffer" or set(view) - {
+        if op["result"] not in ("buffer", "mask") or set(view) - {
             "method",
             "derive",
             "arrays",
@@ -69,10 +69,12 @@ def call_site(index, op, view):
         kinds.append(code)
     direct = op["result"] in DIRECT
     if not direct:
-        types.append("double *, size_t")
+        types.append(
+            "uint8_t *, size_t" if op["result"] == "mask" else "double *, size_t"
+        )
         params.extend(["out", "capacity"])
     ret = "double" if direct else "int32_t"
-    code = f"""static double call_{index}(void *fn, const Arg *a, double *out, size_t capacity) {{
+    code = f"""static double call_{index}(void *fn, const Arg *a, void *out, size_t capacity) {{
     typedef {ret} (*Kernel)({", ".join(types)});
     (void)out; (void)capacity;
     return ((Kernel)fn)({", ".join(params)});
@@ -87,6 +89,10 @@ def call_site(index, op, view):
             raise ValueError("Output requires a source vector")
         source = positions[key]
         result = {"like": "LIKE", "flat": "FLAT", "scalar": "REDUCE"}[output]
+        if layout == "mask":
+            if source != 0 or result != "LIKE":
+                raise ValueError("A mask must preserve the first vector's shape")
+            result = "MASK"
     elif isinstance(layout, list):
         size = len(layout)
         fields = "(const char*[]){" + ",".join(map(json.dumps, layout)) + "}"

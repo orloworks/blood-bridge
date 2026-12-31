@@ -60,6 +60,7 @@ def validate(spec):
             "Array",
             "Object",
             "Float64Array",
+            "Uint8Array",
             "WebAssembly",
         },
         "Expected a distinct PascalCase class name",
@@ -125,7 +126,17 @@ def validate(spec):
         else:
             require(
                 (type(result) is int and 1 <= result < 2**28)
-                or result in (*DIRECT, "scalar", "length", "windows", "buffer"),
+                or result
+                in (
+                    *DIRECT,
+                    "scalar",
+                    "length",
+                    "mask",
+                    "windows",
+                    "buffer",
+                    "rows",
+                    "matmul",
+                ),
                 "Invalid result",
             )
         for flag in ("scratch", "declines"):
@@ -142,9 +153,21 @@ def validate(spec):
                 not op.get("scratch") and not op.get("declines"),
                 "Direct results cannot use status flags",
             )
-        if op.get("scratch") or result == "length":
+        if result == "mask":
+            require(not op.get("scratch"), "Masks cannot use double scratch storage")
+        if op.get("scratch") or result in ("length", "mask"):
             require(
                 kinds[0] == "vector", "Input-sized storage requires a leading vector"
+            )
+        if result == "rows":
+            require(
+                kinds[:2] == ["vector", "u32"] and not op.get("scratch"),
+                "Expected a leading matrix and column count",
+            )
+        if result == "matmul":
+            require(
+                kinds == ["vector", "vector", "u32"] and not op.get("scratch"),
+                "Expected two matrices and an inner dimension",
             )
         if result == "windows":
             require(

@@ -38,8 +38,12 @@ def compare(actual, expected, rtol, atol, path):
             compare(actual[key], expected[key], rtol, atol, f"{path}.{key}")
         return
     a, b = np.asarray(actual), np.asarray(expected)
-    if a.shape != b.shape or a.dtype.kind not in "fiu" or b.dtype.kind not in "fiu":
+    if a.shape != b.shape or a.dtype.kind not in "fiub" or b.dtype.kind not in "fiub":
         raise Mismatch(f"{path}: expected equally shaped numeric results")
+    if a.dtype.kind == "b" or b.dtype.kind == "b":
+        if not np.array_equal(a, b):
+            raise Mismatch(f"{path}: different mask values")
+        return
     # Restrict audits to finite outputs. An infinity or NaN can hide overflow.
     with np.errstate(over="ignore", invalid="ignore"):
         a = a.astype(np.float64, copy=False)

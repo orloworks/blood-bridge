@@ -22,3 +22,11 @@ test "negative result is data" {
     assert product([2.0, 3.0], [1.0, -1.0], mut out) == 1
     assert out[0] == -1.0
 }
+
+// The mask fixture uses its own contract so older dot libraries still work.
+@export("dot_positive")
+pub fn positive(x: [f64], mut out: [u8]) -> i32 {
+    if x.len() != out.len() { return -1 }
+    for i in 0..x.len() { out[i] = if x[i] > 0.0 { 1 } else { 0 } }
+    1
+}

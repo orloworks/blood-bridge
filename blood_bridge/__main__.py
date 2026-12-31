@@ -1,9 +1,11 @@
-"""Generate ordinary Python methods and typed ES module factories."""
+"""Generate bindings from contracts or build a Blood package with its bindings."""
 
 import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
 from pprint import pformat
 from textwrap import indent
 from .contract import camel, validate
@@ -17,6 +19,8 @@ def unique(items):
 
 
 def returns(result):
+    if result == "mask":
+        return "Uint8Array"
     if result == "buffer":
         return "{ status: number; values: Float64Array }"
     if isinstance(result, list):
@@ -91,8 +95,74 @@ def generate(spec):
     }
 
 
+def load_contract(path):
+    if not re.fullmatch("[a-z][a-z0-9_]*", path.stem):
+        raise ValueError("Use a lowercase module name")
+    spec = json.loads(path.read_text(), object_pairs_hook=unique)
+    return spec, generate(spec)
+
+
+def build(argv):
+    from .build import compile_package
+    from .native import AbiError
+
+    parser = argparse.ArgumentParser(
+        prog="blood-bridge build",
+        description="Compile a trusted Blood package and generate its host bindings.",
+    )
+    parser.add_argument(
+        "root",
+        type=Path,
+        nargs="?",
+        default=Path("."),
+        help="Package or workspace directory (default: current directory)",
+    )
+    parser.add_argument(
+        "--package", help="Member name (required for workspaces and Blood 0.0.25)"
+    )
+    parser.add_argument(
+        "--contract", required=True, type=Path, help="Bridge JSON contract"
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=Path("build"),
+        help="Output directory (default: ./build)",
+    )
+    parser.add_argument(
+        "--target",
+        choices=("native", "wasm", "both"),
+        default="both",
+        help="Targets to build (default: both)",
+    )
+    parser.add_argument(
+        "--offline", action="store_true", help="Use cached dependencies only"
+    )
+    parser.add_argument(
+        "--test",
+        action="store_true",
+        help="Run the selected package's Blood tests before compiling",
+    )
+    args = parser.parse_args(argv)
+    try:
+        spec, bindings = load_contract(args.contract)
+        compile_package(args, spec, bindings)
+    except subprocess.CalledProcessError as exc:
+        step = "pkg fetch" if exc.cmd[1] == "pkg" else exc.cmd[1]
+        parser.exit(1, f"blood {step} failed (exit {exc.returncode})\n")
+    except (OSError, ValueError, AbiError) as exc:
+        parser.error(str(exc))
+
+
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["build"]:
+        return build(sys.argv[2:])
+
+    p = argparse.ArgumentParser(
+        prog="blood-bridge",
+        description=__doc__,
+        epilog="To compile a package and generate bindings, see blood-bridge build --help.",
+    )
     p.add_argument("contracts", nargs="+", type=Path)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument(
@@ -101,12 +171,9 @@ def main():
     args = p.parse_args()
     files = {}
     for path in args.contracts:
-        if not re.fullmatch("[a-z][a-z0-9_]*", path.stem):
-            p.error(f"Use a lowercase module name for {path}")
         try:
-            spec = json.loads(path.read_text(), object_pairs_hook=unique)
-            content = generate(spec)
-        except ValueError as exc:
+            _, content = load_contract(path)
+        except (OSError, ValueError) as exc:
             p.error(f"{path}: {exc}")
         for ext, body in content.items():
             target = args.out / (path.stem + ext)

@@ -30,11 +30,13 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/tools" --no-audit --no-fund typescript@5.9.3
           echo "$RUNNER_TEMP/tools/node_modules/.bin" >> "$GITHUB_PATH"
           python -m pip install -r requirements.txt
-      - name: Verify generated bindings against both projects
+      - name: Verify generated bindings and reference results
         env:
           VERSION: ${{ matrix.blood }}
         run: scripts/check.sh
       - name: Exercise packaged bindings outside the checkout
+        env:
+          VERSION: ${{ matrix.blood }}
         run: scripts/package-check.sh
       - name: Measure the call boundary
         run: scripts/bench.sh

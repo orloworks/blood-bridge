@@ -1,0 +1,157 @@
+namespace bridge_bml
+
+@export("bb_bml_abi")
+pub fn abi() -> i32 { 1 }
+
+priv fn finite(x: [f64]) -> bool {
+    for v in x { if !v.is_finite() { return false } }
+    true
+}
+
+priv fn scalar(value: f64, mut out: [f64]) -> i32 {
+    if !value.is_finite() { return -2 }
+    out[0] = value
+    1
+}
+
+@export("bb_bml_dot")
+pub fn dot(x: [f64], y: [f64], mut out: [f64]) -> i32 {
+    if x.len() != y.len() || out.len() != 1 { return -1 }
+    if !finite(x) || !finite(y) { return -2 }
+    provide { bml.array.SimdBlas } {
+        match try blas.Blas.ddot(x.len(), x, 1, y, 1) {
+            .Ok(value) => scalar(value, mut out),
+            .Err(_) => -1,
+        }
+    }
+}
+
+@export("bb_bml_norm")
+pub fn norm(x: [f64], mut out: [f64]) -> i32 {
+    if out.len() != 1 { return -1 }
+    if !finite(x) { return -2 }
+    provide { bml.array.SimdBlas } {
+        match try blas.Blas.dnrm2(x.len(), x, 1) {
+            .Ok(value) => scalar(value, mut out),
+            .Err(_) => -1,
+        }
+    }
+}
+
+@export("bb_bml_matmul")
+pub fn matmul(a: [f64], b: [f64], inner: u32, mut out: [f64]) -> i32 {
+    let k = inner.to_u64()
+    if k == 0 || a.len() == 0 || b.len() == 0 || a.len()%k != 0 || b.len()%k != 0 { return -1 }
+    let m = a.len()/k
+    let n = b.len()/k
+    if out.len()%n != 0 || out.len()/n != m { return -1 }
+    if !finite(a) || !finite(b) { return -2 }
+    provide { bml.array.SimdBlas } {
+        match try blas.Blas.dgemm(.NoTrans, .NoTrans, m, n, k, 1.0, a, k, b, n, 0.0, mut out, n) {
+            .Ok(_) => if finite(out) { 1 } else { -2 },
+            .Err(_) => -1,
+        }
+    }
+}
+
+@export("bb_bml_matvec")
+pub fn matvec(a: [f64], cols: u32, x: [f64], mut out: [f64]) -> i32 {
+    let n = cols.to_u64()
+    if n == 0 || a.len() == 0 || a.len()%n != 0 || x.len() != n || out.len() != a.len()/n { return -1 }
+    if !finite(a) || !finite(x) { return -2 }
+    bml.array.matvec_f64_into(a, x, mut out, out.len(), n)
+    if finite(out) { 1 } else { -2 }
+}
+
+@export("bb_bml_transpose")
+pub fn transpose(a: [f64], cols: u32, mut out: [f64]) -> i32 {
+    let n = cols.to_u64()
+    if n == 0 || a.len() == 0 || a.len()%n != 0 || out.len() != a.len() { return -1 }
+    if !finite(a) { return -2 }
+    bml.array.transpose_f64_into(a, mut out, a.len()/n, n)
+    1
+}
+
+@export("bb_bml_sum")
+pub fn sum(x: [f64], mut out: [f64]) -> i32 {
+    if out.len() != 1 { return -1 }
+    if !finite(x) { return -2 }
+    scalar(bml.array.sum_f64_slice(x), mut out)
+}
+
+@export("bb_bml_exp")
+pub fn exp(x: [f64], mut out: [f64]) -> i32 {
+    if x.len() != out.len() { return -1 }
+    if !finite(x) { return -2 }
+    bml.array.exp_f64_into(x, mut out, x.len())
+    if finite(out) { 1 } else { -2 }
+}
+
+@export("bb_bml_quantile")
+pub fn quantile(x: [f64], q: f64, mut out: [f64]) -> i32 {
+    if x.len() == 0 || out.len() != 1 { return -1 }
+    if !finite(x) || !q.is_finite() { return -2 }
+    match try bml.sci.quantile(bml.array.Vector.from_f64(x), q) {
+        .Ok(value) => scalar(value, mut out),
+        .Err(_) => -3,
+    }
+}
+
+@export("bb_bml_describe")
+pub fn describe(x: [f64], ddof: u32, mut out: [f64]) -> i32 {
+    if x.len() <= ddof.to_u64() || out.len() != 9 { return -1 }
+    if !finite(x) { return -2 }
+    match try bml.sci.describe(bml.array.Vector.from_f64(x), ddof.to_u64()) {
+        .Ok(d) => {
+            out[0] = d.count.to_f64()
+            out[1] = d.mean
+            out[2] = d.variance
+            out[3] = d.std
+            out[4] = d.min
+            out[5] = d.q1
+            out[6] = d.median
+            out[7] = d.q3
+            out[8] = d.max
+            if finite(out) { 1 } else { -2 }
+        }
+        .Err(_) => -3,
+    }
+}
+
+// Keep the fitted BML model and its allocations entirely within this call.
+priv fn ridge(query: [f64], p: u64, train: [f64], target: [f64], alpha: f64) -> bml.array.Vector fails { bml.core.Error } {
+    let x = bml.array.Array.from_f64(target.len(), p, train)?
+    let y = bml.array.Vector.from_f64(target)
+    let model = (bml.ml.Ridge { alpha, fit_intercept: true }).fit(x, y)?
+    model.predict(bml.array.Array.from_f64(query.len()/p, p, query)?)?
+}
+
+@export("bb_bml_ridge_predict")
+pub fn ridge_predict(query: [f64], cols: u32, train: [f64], target: [f64], alpha: f64, mut out: [f64]) -> i32 {
+    let p = cols.to_u64()
+    if p == 0 || query.len() == 0 || query.len()%p != 0 || out.len() != query.len()/p { return -1 }
+    if target.len() == 0 || train.len()%p != 0 || train.len()/p != target.len() { return -1 }
+    if !alpha.is_finite() || !finite(train) || !finite(target) || !finite(query) { return -2 }
+    // Ridge builds square Gram and Cholesky buffers. Bound the pair to 256 MiB.
+    if p > 4096 || alpha < 0.0 { return -3 }
+    match try ridge(query, p, train, target, alpha) {
+        .Ok(pred) => {
+            let values = pred.as_f64_slice() ?? []
+            if values.len() != out.len() { return -1 }
+            if !finite(values) { return -2 }
+            for i in 0..out.len() { out[i] = values[i] }
+            1
+        }
+        .Err(_) => -3,
+    }
+}
+
+test "reject malformed foreign output slices before writing" {
+    let out: [f64; 1] = [9.0]
+    assert matmul([1.0, 2.0], [3.0, 4.0], 1, mut out) == -1
+    assert transpose([1.0, 2.0], 1, mut out) == -1
+    assert matvec([1.0, 2.0], 1, [2.0], mut out) == -1
+    assert describe([1.0], 0, mut out) == -1
+    assert ridge_predict([1.0, 2.0], 1, [3.0], [2.0], 1.0, mut out) == -1
+    assert out[0] == 9.0
+}

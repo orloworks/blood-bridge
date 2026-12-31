@@ -35,7 +35,7 @@ Native lengths use size_t. Wasm32 lengths and pointers use i32. A `u32` is
 a checked unsigned integer. A `f64` is a scalar double. Slices are one
 dimensional. Unsupported layouts belong in the host adapter.
 
-| Result | Blood return | Trailing mutable f64 slice |
+| Result | Blood return | Trailing mutable slice (f64 unless specified) |
 | --- | --- | --- |
 | `"f64"` | f64, including negative values | None |
 | `"nonnegative"` | f64, negative values encode errors | None |
@@ -43,7 +43,24 @@ dimensional. Unsupported layouts belong in the host adapter.
 | Positive integer k | i32 status | k values |
 | Array of unique field names | i32 status | One value per field in declaration order |
 | `"length"` | i32 status | One value per element of the first vector |
+| `"mask"` | i32 status | One byte per element of the first vector |
+| `"rows"` | i32 status | One value per row of the first matrix |
+| `"matmul"` | i32 status | Flat row-major matrix product |
 | `"windows"` | i32 status | Two values per full window, width from 2 to n |
+
+For `rows`, start with a flat vector and a u32 column count. Additional
+arguments are allowed. For `matmul`, use exactly two flat vectors followed
+by their shared u32 dimension k. A length m×k and a length k×n give a flat
+length m×n. Both layouts require nonempty matrices, positive dimensions,
+complete rows and fewer than 2^28 output elements. Wasm also limits the
+total work allocation. Neither layout permits scratch. Kernels must verify
+all lengths independently for native callers.
+
+For `mask`, supply a leading vector and a final `mut out: [u8]` in Blood.
+Write exactly 0 or 1 to every lane on success. The generated API returns
+an owned NumPy boolean array or a Uint8Array in JS. A compiled array view
+can use `like.x` for the first vector x. Scratch space and reusable double
+destinations are unavailable for this result type.
 
 For `windows`, pass exactly one vector and a u32 width. Python returns an
 array of shape (n − width + 1, 2). JS returns an interleaved Float64Array.
