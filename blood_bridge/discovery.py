@@ -92,8 +92,9 @@ def _arguments(signature, metadata):
     return args
 
 
-def discover(package, class_name=None):
-    methods = {}
+def discover_interfaces(package, class_name=None):
+    """Read all interfaces in one pass and share the package ABI probe."""
+    groups = {}
     abi = None
     errors = []
     for qualified, signature, source in _definitions(package):
@@ -134,13 +135,25 @@ def discover(package, class_name=None):
                 "result",
                 "scratch",
                 "declines",
+                "name",
+                "rename",
+                "interface",
             }:
-                raise ValueError(
-                    "Expected @bridge metadata with result, scratch or declines"
-                )
-            if name in methods:
-                raise ValueError(f"Duplicate host method {name}")
+                raise ValueError("Expected @bridge metadata with supported keys")
+            if "interface" in metadata and not isinstance(metadata["interface"], str):
+                raise ValueError("Expected a PascalCase interface")
+            group = metadata.pop("interface", None)
+            methods = groups.setdefault(group, {})
+            name = metadata.pop("name", name)
+            if not isinstance(name, str) or name in methods:
+                raise ValueError(f"Invalid or duplicate host method {name}")
             args = _arguments(signature, metadata)
+            aliases = metadata.pop("rename", {})
+            if not isinstance(aliases, dict) or aliases.keys() - {
+                key for key, _ in args
+            }:
+                raise ValueError("rename must map declared input names to host names")
+            args = [[aliases.get(key, key), kind] for key, kind in args]
             methods[name] = {"symbol": symbol, "args": args, **metadata}
         except ValueError as exc:
             errors.append(f"{qualified}: {exc}")
@@ -148,12 +161,34 @@ def discover(package, class_name=None):
         raise ValueError(
             "\n".join(errors) + "\nUse build --contract FILE for a custom API."
         )
-    if not methods:
+    if not groups:
         raise ValueError("No public @export methods found for this package")
+    if None in groups and len(groups) > 1:
+        raise ValueError("Specify interface on all methods or none")
+    if class_name is not None and len(groups) > 1:
+        raise ValueError("Select an interface with --interface instead of --name")
+    result = {}
+    for group, methods in groups.items():
+        name = class_name if class_name is not None else group
+        stem, spec = _contract(package.name, name, abi, methods)
+        result[spec["name"]] = (stem, spec)
+    return result
+
+
+def discover(package, class_name=None, interface=None):
+    interfaces = discover_interfaces(package, class_name)
+    if interface is None and len(interfaces) == 1:
+        return next(iter(interfaces.values()))
+    if interface not in interfaces:
+        raise ValueError("Select --interface from " + ", ".join(sorted(interfaces)))
+    return interfaces[interface]
+
+
+def _contract(package_name, class_name, abi, methods):
     if class_name is not None:
         stem = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", class_name).lower()
     else:
-        stem = re.sub(r"[.-]", "_", package.name).lower()
+        stem = re.sub(r"[.-]", "_", package_name).lower()
         class_name = "".join(part.capitalize() for part in stem.split("_"))
     if not re.fullmatch("[a-z][a-z0-9_]*", stem) or keyword.iskeyword(stem):
         raise ValueError("Specify a PascalCase --name for this package")

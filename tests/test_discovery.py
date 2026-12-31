@@ -22,12 +22,13 @@ class Discovery(unittest.TestCase):
             'Package { name: "math_kit", caps: [], ffi: Ffi { symbols: ["mk_*"] } }'
         )
         self.src = self.root / "lib.blood"
+        self.env = {**os.environ, "PYTHONPATH": str(ROOT)}
 
     def invoke(self, *args, error=None, verb="discover"):
         result = subprocess.run(
             [sys.executable, "-m", "blood_bridge", verb, "--offline", *args],
             cwd=self.root,
-            env={**os.environ, "PYTHONPATH": str(ROOT)},
+            env=self.env,
             capture_output=True,
             text=True,
         )
@@ -138,6 +139,82 @@ pub fn run(x: [f64], mut out: [f64]) -> i32 { 1 }
         self.src.write_text(source % "")
         self.invoke(error="math_kit.run", verb="build")
         self.assertFalse((self.root / "build").exists())
+
+    def test_shared_abi_and_host_names(self):
+        self.src.write_text("""namespace math_kit
+@export("mk_version")
+pub fn abi() -> i32 { 2 }
+/// @bridge {"interface":"Scale","name":"run","rename":{"k":"factor"}}
+@export("mk_scale")
+pub fn apply(k: f64) -> f64 { k }
+/// @bridge {"interface":"Square","name":"run"}
+@export("mk_square")
+pub fn square(x: f64) -> f64 { x * x }
+""")
+        self.invoke(error="Select --interface")
+        self.invoke("--interface", "Unknown", error="Scale, Square")
+        scale, square = [
+            json.loads(self.invoke("--interface", name)) for name in ("Scale", "Square")
+        ]
+        for spec, symbol, arg in [
+            (scale, "mk_scale", "factor"),
+            (square, "mk_square", "x"),
+        ]:
+            self.assertEqual(spec["abi"], ["mk_version", 2])
+            self.assertEqual(
+                spec["methods"],
+                {"run": {"symbol": symbol, "args": [[arg, "f64"]], "result": "f64"}},
+            )
+
+        out = self.root / "embedded"
+        cmd = [
+            sys.executable,
+            ROOT / "scripts/embed.py",
+            "Scale",
+            out,
+            "--also",
+            "Square",
+            "--discover",
+            self.root,
+        ]
+        subprocess.run(cmd, cwd=self.root, env=self.env, check=True)
+        self.assertEqual(json.loads((out / "adapter.json").read_text()), scale)
+        self.assertEqual(json.loads((out / "square.json").read_text()), square)
+        header = self.root / "incomplete.h"
+        header.write_text(
+            "extern int32_t mk_version(void);\nextern double mk_scale(double x);\n"
+        )
+        (out / "adapter.py").write_text("previous")
+        failed = subprocess.run(
+            [*cmd, "--wasm-header", header],
+            cwd=self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("incompatible declaration for mk_square", failed.stderr)
+        self.assertEqual((out / "adapter.py").read_text(), "previous")
+
+    def test_invalid_aliases_and_partial_grouping(self):
+        for hint, error in [
+            ('{"rename":{"typo":"factor"}}', "declared input names"),
+            ('{"rename":{"x":"y"}}', "Invalid parameter"),
+            ('{"name":"class"}', "Invalid name"),
+            ('{"interface":"Other"}', "all methods or none"),
+        ]:
+            with self.subTest(hint=hint):
+                self.src.write_text(
+                    """namespace math_kit
+/// @bridge %s
+@export("mk_one")
+pub fn one(x: f64, y: f64) -> f64 { x + y }
+@export("mk_two")
+pub fn two(x: f64) -> f64 { x }
+"""
+                    % hint
+                )
+                self.invoke(error=error)
 
     def test_dynamic_abi_is_never_evaluated(self):
         self.src.write_text("""namespace math_kit

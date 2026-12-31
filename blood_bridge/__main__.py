@@ -148,6 +148,7 @@ def package_command(verb, argv):
     )
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--name", help="PascalCase name for the inferred interface")
+    source.add_argument("--interface", help="Select a named interface from the package")
     if preview:
         parser.add_argument(
             "--out", type=Path, help="JSON output file (default: stdout)"
@@ -188,7 +189,7 @@ def package_command(verb, argv):
             stem = args.contract.stem
         package.check()
         if not explicit:
-            stem, spec = discover(package, args.name)
+            stem, spec = discover(package, args.name, args.interface)
             if preview:
                 return save_contract(spec, args.out, args.check)
             bindings = generate(spec)

@@ -211,12 +211,23 @@ Other inputs retain the Python conversions. Set `BLOOD_BRIDGE_DISABLE_FAST=1`
 before constructing a bridge or pass `accelerated=False` to use ctypes.
 The same strict, hybrid and audit policies apply to generated methods.
 
-Blood Math, Blood Stats and NanuQuant each carry a checksum-pinned source
-archive in `vendor/`. To update their copies together, run the following
+For a package with existing build flags or custom filenames, pass
+`--discover ROOT` to `scripts/embed.py`. The first argument is the class
+name. Discovery runs offline. Supply both compiler headers to verify the
+ABI before generating either adapter. For example, the Stats workspace
+has two [named interfaces](CONTRACT.md#discovery) sharing one library.
+
+```sh
+python3 scripts/embed.py Stats generated --discover ../blood-stats --package bridge \
+  --also Learning --header stats.h --wasm-header stats.wasm.h --compile
+```
+
+Blood Math, Blood Stats and NanuQuant use a checksum-pinned source archive
+without bundled JSON contracts. To update their copies together, run the following
 from a tested Bridge checkout, then rebuild each consumer.
 
 ```sh
-python3 scripts/snapshot.py ../blood-math ../blood-stats ../nanuquant-blood
+python3 scripts/snapshot.py --discovery-only ../blood-math ../blood-stats ../nanuquant-blood
 ```
 
 With the sibling projects built for the same Python, run

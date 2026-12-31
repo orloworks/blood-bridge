@@ -67,8 +67,26 @@ pub fn product(x: [f64], y: [f64], mut out: [f64]) -> i32 {
 Use one JSON object with `result` and optional `scratch` and `declines`.
 The layout rules below apply. A `mut out: [u8]` requires `"mask"`.
 Use `/// @bridge skip` to omit an export. Missing layouts, unsupported
-signatures and invalid hints fail discovery. For a different selection
-or custom host names, supply an explicit `--contract FILE` to `build`.
+signatures and invalid hints fail discovery. For a custom contract, pass
+`--contract FILE` to `build`.
+
+To preserve an established host API, set `name` for the method and use
+`rename` for individual inputs. For example, this declaration exposes
+`compute(rate)` and keeps the symbol `example_eval`.
+
+```blood
+/// @bridge {"name":"compute","rename":{"rf":"rate"}}
+@export("example_eval")
+pub fn evaluate(rf: f64) -> f64 { rf }
+```
+
+Aliases cannot change input order, types or the ABI symbol. Unknown input
+names and duplicate host names are errors. To share one library between
+several classes, give each method a PascalCase `interface` in its hint,
+such as `{"interface":"Stats","result":"nonnegative"}`. The ABI probe
+belongs to all classes. Use `discover --interface Stats` or
+`build --interface Stats` to select one class. A package with multiple
+interfaces must label every included method and select a class explicitly.
 
 The package name `math_kit` gives class `MathKit` and module `math_kit`.
 Override both with `--name SampleApi` for `SampleApi` and `sample_api`.
